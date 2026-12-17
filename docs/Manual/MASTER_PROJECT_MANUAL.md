@@ -34,6 +34,7 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 
 | File | Read when you need… |
 |---|---|
+| [USER_MANUAL.md](./USER_MANUAL.md) | End-user guide: accounts, every room, admin approvals and permissions |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Folder map, components, auth gate, data flow |
 | [FEATURES_AND_WORKFLOWS.md](./FEATURES_AND_WORKFLOWS.md) | Every route/page, what it does, which files control it |
 | [DATABASE_AND_API.md](./DATABASE_AND_API.md) | Prisma models, relations, every `/api/*` route |
@@ -61,10 +62,17 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 | Streaks / badges | `src/lib/trailProgressActions.ts`, `/api/progress/toggle` |
 | AI calls | `src/lib/openai.ts`, `src/app/api/ai/*`, `src/app/api/life-lab` |
 
-## 6. Pre-existing docs (still useful, partly stale)
+## 6. Other documentation
 
-`docs/README.md`, `docs/architecture.md`, `docs/content-model.md`, `docs/where-to-edit.md`, `docs/feature-status.md`, `docs/local-dev.md`, `docs/page-reference.md`, `docs/adding-content.md`, `docs/archiving-deleting.md`, `docs/audit-findings.md` (historical). Every route folder has a `page_details-code_routes.md` map. Stale points are listed in [KNOWN_ISSUES.md](./KNOWN_ISSUES.md). This `docs/Manual/` folder supersedes them where they conflict.
+- Per-folder maps: `src/app/**/page_details-code_routes.md` (kept next to the code).
+- Swagger UI: `/api-docs` (admin only), spec source `src/lib/openapi.ts`.
+- `docs/archive/` — superseded older docs, kept for history only. **Do not update or rely on them.**
+- `docs/Manual/USER_MANUAL.html` is generated from `USER_MANUAL.md` (`npm run docs:user-manual`) — edit the `.md`, never the `.html`.
 
 ## 7. Maintenance rule
 
-Any change to documented behaviour (routes, models, env vars, permissions, content pipeline, scripts) must update the matching file in `docs/Manual/` in the same change, including **why** it changed.
+Every change must update `docs/Manual/` in the same commit/PR:
+- Developer-facing change (routes, models, env vars, permissions, content pipeline, scripts) → the matching technical file.
+- Anything a user sees or can do → `USER_MANUAL.md`.
+- Bug fixed or found → `KNOWN_ISSUES.md`.
+State **why** it changed. A PR that changes behaviour without a docs update is incomplete.

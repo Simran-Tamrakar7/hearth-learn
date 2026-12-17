@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 export const DEFAULT_SQLITE_URL = "file:./dev.db";
 export const VERCEL_SQLITE_URL = "file:/tmp/hearth.db";
@@ -15,7 +15,8 @@ export function resolveDatabaseUrl(env: Record<string, string | undefined> = pro
 export function prepareDatabaseUrl(env: Record<string, string | undefined> = process.env) {
   let url = resolveDatabaseUrl(env);
   // ponytail: Prisma sqlite file: paths are schema-relative; Next/turbopack cwd can differ → SQLITE_CANTOPEN.
-  if (url.startsWith("file:") && !url.startsWith("file:/")) {
+  // Windows drive paths (file:C:/...) are absolute too — only join truly relative paths.
+  if (url.startsWith("file:") && !url.startsWith("file:/") && !isAbsolute(url.slice("file:".length))) {
     const rel = url.slice("file:".length).replace(/^\.\//, "");
     url = `file:${join(process.cwd(), rel)}`;
   }

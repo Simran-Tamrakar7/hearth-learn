@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth — User Manual</title>
+<!-- GENERATED from USER_MANUAL.md by scripts/build-user-manual-html.mjs. Do not edit by hand. -->
+<style>
+  :root { --ink:#1C2A26; --muted:#52635E; --line:#E7E0D3; --bg:#FAF7F2; --accent:#D97706; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { display:grid; grid-template-columns: 260px 1fr; max-width:1200px; margin:0 auto; }
+  nav { position:sticky; top:0; height:100vh; overflow:auto; padding:24px 16px; border-right:1px solid var(--line); background:#fff; }
+  nav h2 { font-size:13px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin:0 0 12px; }
+  nav ul { list-style:none; padding:0; margin:0; }
+  nav li { margin:2px 0; } nav li.l3 { padding-left:14px; font-size:14px; }
+  nav a { color:var(--ink); text-decoration:none; } nav a:hover { color:var(--accent); }
+  main { padding:32px 40px 80px; min-width:0; }
+  h1 { font-family: Georgia, serif; font-size:2.2rem; margin-top:0; }
+  h2 { font-family: Georgia, serif; border-top:1px solid var(--line); padding-top:24px; margin-top:36px; }
+  h3 { margin-top:28px; }
+  code { background:#F1ECE3; padding:1px 5px; border-radius:4px; font-size:.92em; }
+  pre { background:#1C2A26; color:#FAF7F2; padding:14px; border-radius:10px; overflow:auto; }
+  pre code { background:none; color:inherit; }
+  table { border-collapse:collapse; width:100%; margin:12px 0; background:#fff; border-radius:10px; overflow:hidden; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+  th { background:#F5F0E7; }
+  blockquote { margin:12px 0; padding:10px 14px; border-left:4px solid var(--accent); background:#FFF7EB; border-radius:6px; }
+  li.sub { margin-left:18px; }
+  hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
+  @media (max-width: 820px) { .wrap { display:block; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding:20px; } }
+  @media print { nav { display:none; } .wrap { display:block; } body { background:#fff; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Contents"><h2>Contents</h2><ul>
+<li class="l2"><a href="#1-accounts">1. Accounts</a></li>
+<li class="l3"><a href="#1-1-request-an-account-sign-up">1.1 Request an account (Sign up)</a></li>
+<li class="l3"><a href="#1-2-sign-in">1.2 Sign in</a></li>
+<li class="l3"><a href="#1-3-forgot-password">1.3 Forgot password</a></li>
+<li class="l3"><a href="#1-4-profile-avatar-menu-profile">1.4 Profile (avatar menu → Profile)</a></li>
+<li class="l3"><a href="#1-5-sign-out">1.5 Sign out</a></li>
+<li class="l2"><a href="#2-your-data-is-yours">2. Your data is yours</a></li>
+<li class="l2"><a href="#3-getting-around">3. Getting around</a></li>
+<li class="l2"><a href="#4-dashboard-dashboard">4. Dashboard (<code>/dashboard</code>)</a></li>
+<li class="l2"><a href="#5-manuals-manuals">5. Manuals (<code>/manuals</code>)</a></li>
+<li class="l2"><a href="#6-library-library">6. Library (<code>/library</code>)</a></li>
+<li class="l2"><a href="#7-notes-tags-notes-tags">7. Notes &amp; Tags (<code>/notes</code>, <code>/tags</code>)</a></li>
+<li class="l2"><a href="#8-ai-ai">8. AI (<code>/ai</code>)</a></li>
+<li class="l2"><a href="#9-life-lab-life-simulator">9. Life Lab (<code>/life-simulator</code>)</a></li>
+<li class="l2"><a href="#10-showcase-wall-showcase-wall">10. Showcase Wall (<code>/showcase-wall</code>)</a></li>
+<li class="l2"><a href="#11-break-room-rest-button">11. Break Room (Rest button)</a></li>
+<li class="l2"><a href="#12-certificates-certificates">12. Certificates (<code>/certificates/&lt;id&gt;</code>)</a></li>
+<li class="l2"><a href="#13-settings-avatar-menu-settings">13. Settings (avatar menu → Settings)</a></li>
+<li class="l2"><a href="#14-for-admins">14. For admins</a></li>
+<li class="l3"><a href="#14-1-the-admin-account">14.1 The admin account</a></li>
+<li class="l3"><a href="#14-2-approving-people-admin">14.2 Approving people (<code>/admin</code>)</a></li>
+<li class="l3"><a href="#14-3-roles">14.3 Roles</a></li>
+<li class="l3"><a href="#14-4-permissions-per-user">14.4 Permissions per user</a></li>
+<li class="l3"><a href="#14-5-rooms-on-off">14.5 Rooms on/off</a></li>
+<li class="l3"><a href="#14-6-api-documentation">14.6 API documentation</a></li>
+<li class="l3"><a href="#14-7-categories">14.7 Categories</a></li>
+<li class="l2"><a href="#15-troubleshooting">15. Troubleshooting</a></li>
+</ul></nav>
+<main>
+<h1 id="hearth-user-manual">Hearth — User Manual</h1>
+<p>A plain-language guide for people who <strong>use</strong> Hearth (learners and admins). Developers: see the other files in this folder.</p>
+<blockquote>Keep this file in step with the app. Any change to what a user sees or can do must update the matching section here (see <code>AI_INSTRUCTIONS.md</code>).</blockquote>
+<hr>
+<h2 id="1-accounts">1. Accounts</h2>
+<h3 id="1-1-request-an-account-sign-up">1.1 Request an account (Sign up)</h3>
+<ol>
+<li>Open the site and choose <strong>Sign up</strong> (<code>/login/signup</code>).</li>
+<li>Enter your name, a valid email address and a password of <strong>at least 8 characters</strong>.</li>
+<li>Submit. Your request goes to an admin. You <strong>cannot sign in until an admin approves it</strong>.</li>
+<li>When the admin approves or rejects you, you get an email (if email is configured on the site).</li>
+</ol>
+<p>Signing up never gives admin rights. There is only one admin account.</p>
+<h3 id="1-2-sign-in">1.2 Sign in</h3>
+<ul>
+<li><strong>Email + password</strong> on <code>/login</code>. Email is not case-sensitive for new accounts.</li>
+<li><strong>Sign in with Google</strong> appears only if the site owner has set it up. A new Google account also waits for admin approval.</li>
+<li>Each person signs in with their <strong>own</strong> account. What you can do depends on the role and permissions the admin gives you.</li>
+<li>Messages you may see:</li>
+<li class="sub"><em>Waiting for admin approval</em> → your account is still pending.</li>
+<li class="sub"><em>Your signup was not approved</em> → an admin rejected it.</li>
+<li class="sub"><em>Incorrect password</em> / <em>No account found</em> → check the details or reset your password.</li>
+</ul>
+<h3 id="1-3-forgot-password">1.3 Forgot password</h3>
+<ol>
+<li><code>/login</code> → <strong>Forgot password</strong>.</li>
+<li>Enter your email; a <strong>6-digit code</strong> is emailed to you (valid 15 minutes).</li>
+<li>Enter the code (5 tries), then choose a new password (8+ characters).</li>
+<li>You can request a new code once a minute, up to 5 times an hour.</li>
+</ol>
+<h3 id="1-4-profile-avatar-menu-profile">1.4 Profile (avatar menu → Profile)</h3>
+<p>Change your name and avatar, change your password (needs the current one), and see your streak, badges and stats.</p>
+<h3 id="1-5-sign-out">1.5 Sign out</h3>
+<p>Avatar menu → <strong>Sign out</strong>.</p>
+<hr>
+<h2 id="2-your-data-is-yours">2. Your data is yours</h2>
+<p>Everything you create — notes, highlights, margin notes, feedback, trail progress, streaks, badges, certificates, showcase items, Life Lab attempts and preferences — is saved <strong>to your account only</strong>. Other users (including other learners on the same computer) cannot see or change it. Only showcase items you mark <strong>Public</strong> are visible to others.</p>
+<p>Some reading data (manual progress, custom table-of-contents edits, pins, your own added books/games/recipes) is kept <strong>in this browser</strong>, separately for each signed-in user. It does not follow you to another device.</p>
+<hr>
+<h2 id="3-getting-around">3. Getting around</h2>
+<p>Top bar: <strong>Manuals, Library, Life Lab, Notes, AI, Showcase Wall</strong>. <strong>Rest</strong> opens the Break Room. The avatar menu holds <strong>Profile, Settings, Admin</strong> (admins only) and <strong>Sign out</strong>. An admin may switch some rooms off for everyone; switched-off rooms disappear from the bar.</p>
+<hr>
+<h2 id="4-dashboard-dashboard">4. Dashboard (<code>/dashboard</code>)</h2>
+<p>Your home: progress on study trails, streak, pinned items, a daily quote and quick links. Tick a trail chapter to mark it done. Your <strong>streak</strong> goes up when you complete a chapter on a new day. Your first completed chapter earns a badge.</p>
+<h2 id="5-manuals-manuals">5. Manuals (<code>/manuals</code>)</h2>
+<p>Long-form guides: Playwright, Cypress E2E Testing, Apache JMeter, SQL for QA, Testing Types and the Hearth manual.</p>
+<ul>
+<li><strong>Catalog:</strong> search, filter by category or level, pin.</li>
+<li><strong>Add a manual</strong> (needs the Create permission): click <strong>Add</strong>, fill in the name (required), optional description, category, tags and cover link, then <strong>Create &amp; open</strong>. Duplicate names are refused with a link to the existing manual. Enter submits, Escape closes.</li>
+<li><strong>Levels:</strong> every chapter is tagged <strong>Beginner, Intermediate, Advanced or Pro</strong>. In the reader, pick a level above the chapter list to see only those chapters; Previous/Next then stay inside that level. On the catalog, the <strong>Level</strong> chips show which manuals have chapters at that level. Your choice is remembered for each manual.</li>
+<li><strong>Reader:</strong> pick a chapter; tabs <strong>Full Content / Summary / Quiz &amp; Activities</strong>.</li>
+<li><strong>Highlight</strong> text by selecting it; mark highlights <strong>Review later</strong> to see them on the Notes page the next day.</li>
+<li><strong>Margin notes</strong> and <strong>chapter feedback</strong> (rating + comment) are saved to your account.</li>
+<li><strong>Quiz</strong> questions are generated by AI when available.</li>
+<li><strong>Export</strong> a manual as PDF, Word (DOCX) or print it from the header.</li>
+<li><strong>Editing</strong> (pencil icons, block editor, chapter level, adding chapters, table-of-contents changes, AI generation) appears only if the admin gave you that role or permission (see §14).</li>
+</ul>
+<h2 id="6-library-library">6. Library (<code>/library</code>)</h2>
+<p>A list of recommended books that open on external sites. Filter by shelf, save books, add your own books, hide built-in ones, or edit/delete books you added.</p>
+<h2 id="7-notes-tags-notes-tags">7. Notes &amp; Tags (<code>/notes</code>, <code>/tags</code>)</h2>
+<p>Write notes (title + body), optionally linked to a trail; delete your own notes. Highlights marked <em>Review later</em> that are due appear here. <code>/tags</code> shows a tag cloud of your notes. Your first note earns a badge.</p>
+<h2 id="8-ai-ai">8. AI (<code>/ai</code>)</h2>
+<p>Needs the <strong>AI</strong> permission from the admin. Without it, chapter quizzes still work in offline mode.</p>
+<ul>
+<li><strong>Coach:</strong> pick a mode (Explain, ELI5, Summarize, Quiz, Flashcards, Study notes, Next topic, 7-day plan) and paste a topic or notes.</li>
+<li><strong>CV Maker:</strong> choose a template and generate a CV draft.</li>
+</ul>
+<p>If AI is not configured on the site you will see <em>AI is not configured</em>.</p>
+<h2 id="9-life-lab-life-simulator">9. Life Lab (<code>/life-simulator</code>)</h2>
+<p>Practice arenas — Interview, Bug Hunt, Founder, Crisis, Negotiation, Refactor. Generate a scenario, write your answer, get STAR scores, feedback and XP. Past attempts are listed per arena. Needs AI to be configured.</p>
+<h2 id="10-showcase-wall-showcase-wall">10. Showcase Wall (<code>/showcase-wall</code>)</h2>
+<p>Build your portfolio: add items with title, description, category, thumbnail and links. Mark each <strong>Private</strong> (only you) or <strong>Public</strong> (in the public gallery). Edit, reorder or delete your own items. Featured GitHub projects are shown too.</p>
+<h2 id="11-break-room-rest-button">11. Break Room (Rest button)</h2>
+<ul>
+<li><strong>Timer</strong> (<code>/rest</code>): 5/10/15-minute breaks.</li>
+<li><strong>Games</strong> (<code>/rest/games</code>) and <strong>Cookbook</strong> (<code>/rest/cookbook</code>): browse, add your own, edit or delete them, hide built-ins.</li>
+<li><strong>Retro</strong> (<code>/rest/retro</code>): ambient sounds with a volume slider, plus trivia.</li>
+</ul>
+<h2 id="12-certificates-certificates">12. Certificates (<code>/certificates/&lt;id&gt;</code>)</h2>
+<p>When you have completed <strong>every chapter</strong> of a study trail, you can open its certificate and print it. Each certificate has a unique code.</p>
+<h2 id="13-settings-avatar-menu-settings">13. Settings (avatar menu → Settings)</h2>
+<p>Theme, accent colour, font size and reading preferences. These follow your account.</p>
+<hr>
+<h2 id="14-for-admins">14. For admins</h2>
+<h3 id="14-1-the-admin-account">14.1 The admin account</h3>
+<ul>
+<li>There is <strong>one</strong> admin: username <strong><code>admin</code></strong>, password <strong><code>admin</code></strong> (unless the site owner set a different one). Change it from Profile → Change password when the site keeps its data.</li>
+<li>Nobody else can become admin; the admin account cannot be rejected, disabled or downgraded.</li>
+</ul>
+<h3 id="14-2-approving-people-admin">14.2 Approving people (<code>/admin</code>)</h3>
+<ol>
+<li>Open <strong>Admin</strong> from the avatar menu.</li>
+<li>Pending requests are listed. <strong>Approve</strong> (the user can sign in and gets an email) or <strong>Reject</strong>.</li>
+<li>Bulk actions are available for several users at once.</li>
+</ol>
+<h3 id="14-3-roles">14.3 Roles</h3>
+<p>Open a user in Admin and pick a <strong>Role</strong>:</p>
+<table><thead><tr><th>Role</th><th>What they can do</th></tr></thead><tbody>
+<tr><td>Learner</td><td>read, highlight, take notes, use the Break Room — no editing, no AI</td></tr>
+<tr><td>Editor</td><td>Learner + create, edit, merge and reorder manual content</td></tr>
+<tr><td>Manager</td><td>everything an Editor can, plus delete content and use all AI features</td></tr>
+</tbody></table>
+<p>Picking a role resets that user's permissions to the role's set. You can then switch single permissions on or off.</p>
+<h3 id="14-4-permissions-per-user">14.4 Permissions per user</h3>
+<p>New users start as Learner with no permissions. The individual switches:</p>
+<table><thead><tr><th>Permission</th><th>Lets the user…</th></tr></thead><tbody>
+<tr><td>Create manuals</td><td>add new manuals</td></tr>
+<tr><td>Edit manuals / parts / chapters</td><td>edit chapter text and blocks, save built-in chapters</td></tr>
+<tr><td>Delete manuals / parts / chapters</td><td>delete content</td></tr>
+<tr><td>Merge parts</td><td>merge chapters/parts</td></tr>
+<tr><td>Reorder / move parts</td><td>move chapters/parts</td></tr>
+<tr><td>AI manual generation</td><td>use all AI features: AI Coach, CV Maker, AI quizzes, Life Lab and AI manual generation</td></tr>
+</tbody></table>
+<p>Changes take effect on the user's next page load — no need to sign out.</p>
+<h3 id="14-5-rooms-on-off">14.5 Rooms on/off</h3>
+<p>In Admin/Settings, switch rooms (Library, Life Lab, Notes, AI Coach, Break Room, Cookbook, …) on or off for <strong>everyone</strong>. A switched-off room disappears from the menu, and its features stop working for learners (the admin can still test it).</p>
+<h3 id="14-6-api-documentation">14.6 API documentation</h3>
+<p>Admins can open <strong><code>/api-docs</code></strong> to browse and try every API (Swagger).</p>
+<h3 id="14-7-categories">14.7 Categories</h3>
+<p>Admins can manage manual categories from Settings.</p>
+<hr>
+<h2 id="15-troubleshooting">15. Troubleshooting</h2>
+<table><thead><tr><th>Problem</th><th>What to do</th></tr></thead><tbody>
+<tr><td>Can't sign in after signing up</td><td>Wait for admin approval</td></tr>
+<tr><td>No reset code email</td><td>Check spam; wait a minute and resend; ask the admin if email is set up</td></tr>
+<tr><td>Editing buttons missing</td><td>Ask the admin for an Editor/Manager role or the matching permission</td></tr>
+<tr><td>"You don't have permission" on AI / Life Lab</td><td>Ask the admin for the AI permission</td></tr>
+<tr><td>"This room is turned off"</td><td>The admin switched that room off</td></tr>
+<tr><td>Certificate refused</td><td>Finish every chapter of that trail first</td></tr>
+<tr><td>AI says not configured</td><td>The site owner hasn't set up AI</td></tr>
+<tr><td>Progress missing on another device</td><td>Manual reading progress is stored per browser</td></tr>
+</tbody></table>
+</main>
+</div>
+</body>
+</html>

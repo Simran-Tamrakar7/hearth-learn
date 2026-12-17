@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { authSecret } from "@/lib/authSecret";
 
 const PUBLIC_PREFIXES = ["/login", "/api/auth"];
 
@@ -28,13 +29,16 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
-    pathname.includes(".")
+    // ponytail: only real static files skip auth — never /api paths that happen to contain a dot.
+    (!pathname.startsWith("/api/") && /\.[a-z0-9]{1,8}$/i.test(pathname))
   ) {
     return NextResponse.next();
   }
 
-  const secret = process.env.NEXTAUTH_SECRET || "hearth-secret-key-2026-super-secure";
-  const token = await getToken({ req: request, secret });
+  const secret = authSecret();
+  // ponytail: no secret in production → treat everyone as signed out (fail closed).
+  const token = secret ? await getToken({ req: request, secret }).catch(() => null) : null;
+  const isApi = pathname.startsWith("/api/");
 
   if (isPublic(pathname)) {
     const isSignInSurface =
@@ -52,6 +56,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!token) {
+    if (isApi) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
@@ -59,7 +64,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (token.status && token.status !== "ACTIVE") {
+  if (token.status !== "ACTIVE") {
+    if (isApi) return NextResponse.json({ error: "Account is not active." }, { status: 403 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
@@ -67,7 +73,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (pathname.startsWith("/admin") && token.role !== "ADMIN") {
+  const adminOnly =
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/api/admin") ||
+    pathname.startsWith("/api-docs") ||
+    pathname === "/api/openapi";
+  if (adminOnly && token.role !== "ADMIN") {
+    if (isApi) return NextResponse.json({ error: "Admins only." }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard?unauthorized=1", request.url));
   }
 

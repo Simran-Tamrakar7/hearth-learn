@@ -57,6 +57,20 @@ import {
   renamePart,
   tocNumbersForPart,
 } from "@/app/manuals/features/reader";
+import {
+  CHAPTER_LEVELS,
+  LEVEL_BADGE_CLASS,
+  LEVEL_LABELS,
+  countLevels,
+  levelForPosition,
+  matchesLevel,
+  normalizeLevel,
+  resolveChapterLevels,
+  stepWithinFilter,
+  type ChapterLevel,
+  type LevelFilter,
+} from "@/app/manuals/features/levels";
+import { useLevelFilter } from "@/app/manuals/features/useLevelFilter";
 
 import {
   ChevronLeft,
@@ -217,6 +231,15 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
   });
   const [roadmapSearch, setRoadmapSearch] = useState<string>("");
   const [tocQuery, setTocQuery] = useState<string>("");
+  const [chapterLevelFilter, setChapterLevelFilter] = useLevelFilter(initialManual.id);
+  const chapterTitleRef = useRef<HTMLInputElement>(null);
+  // /manuals?level filter links here as ?level=<level>: adopt it as this manual's saved selection.
+  const levelParam = searchParams.get("level");
+  useEffect(() => {
+    const lvl = normalizeLevel(levelParam);
+    if (lvl && userId) setChapterLevelFilter(lvl);
+  }, [levelParam, setChapterLevelFilter, userId]);
+  const focusTitleAfterAdd = useRef(false);
   const [levelFilter, setLevelFilter] = useState<"All" | "Beginner" | "Mid" | "Advanced">("All");
   const [selectedRoadmapNode, setSelectedRoadmapNode] = useState<any | null>(null);
 
@@ -689,6 +712,40 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
       })
       .filter((g) => g.chapterIndices.length > 0);
   }, [partGroups, chapters, tocQueryNorm]);
+  // Chapter levels: explicit `level` or derived from TOC position (features/levels.ts).
+  const chapterLevels = React.useMemo(() => resolveChapterLevels(chapters), [chapters]);
+  const levelCounts = React.useMemo(() => countLevels(chapterLevels), [chapterLevels]);
+  const visiblePartGroups = React.useMemo(() => {
+    if (chapterLevelFilter === "all") return filteredPartGroups;
+    return filteredPartGroups
+      .map((g) => {
+        const matched = g.chapterIndices.filter((idx) => matchesLevel(chapterLevels[idx], chapterLevelFilter));
+        // Keep a parent visible when one of its sub-chapters matches, so the sub isn't orphaned.
+        const parentIds = new Set(matched.map((i) => chapters[i]?.parentId).filter(Boolean) as string[]);
+        return {
+          ...g,
+          chapterIndices: g.chapterIndices.filter((idx) => matched.includes(idx) || parentIds.has(chapters[idx]?.id || "")),
+        };
+      })
+      .filter((g) => g.chapterIndices.length > 0);
+  }, [filteredPartGroups, chapterLevels, chapterLevelFilter, chapters]);
+  const activeLevel: ChapterLevel = chapterLevels[activeChapterIndex] ?? "beginner";
+  const activeLevelIsExplicit = Boolean(normalizeLevel(activeChapter.level));
+  const prevNavIndex =
+    chapterLevelFilter === "all"
+      ? (activeChapterIndex > 0 ? activeChapterIndex - 1 : null)
+      : stepWithinFilter(chapterLevels, chapterLevelFilter, activeChapterIndex, -1);
+  const nextNavIndex =
+    chapterLevelFilter === "all"
+      ? (activeChapterIndex < totalChapters - 1 ? activeChapterIndex + 1 : null)
+      : stepWithinFilter(chapterLevels, chapterLevelFilter, activeChapterIndex, 1);
+
+  const selectChapterLevel = (next: LevelFilter) => {
+    setChapterLevelFilter(next);
+    if (next === "all" || matchesLevel(chapterLevels[activeChapterIndex], next)) return;
+    const first = stepWithinFilter(chapterLevels, next, -1, 1);
+    if (first != null) setActiveChapterIndex(first);
+  };
 
   const toggleMarkComplete = (chapterId: string) => {
     const exists = completedChapterIds.includes(chapterId);
@@ -791,6 +848,31 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perms.canEdit]);
 
+  // Inserting a chapter opens chapter edit: snapshot first (when not already editing) so Cancel removes it again.
+  const beginEditForInsert = () => {
+    if (chapterEdit) return;
+    commitPending();
+    chapterEditSnapshot.current = {
+      chapters: JSON.parse(JSON.stringify(chapters)),
+      meta: {
+        title: manualTitle,
+        description: manualDescription,
+        category: manualCategory,
+        estimatedTime: manualEstimatedTime,
+        tags: manualTags,
+        coverImage: manualCoverImage,
+        allowedBlockTypes,
+      },
+    };
+  };
+
+  useEffect(() => {
+    if (!focusTitleAfterAdd.current || !chapterEdit) return;
+    focusTitleAfterAdd.current = false;
+    chapterTitleRef.current?.focus();
+    chapterTitleRef.current?.select();
+  }, [chapterEdit, activeChapterIndex]);
+
   const addChapterInPart = (partIndex?: number) => {
     if (!perms.canStructure) {
       toast({
@@ -822,9 +904,15 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
     const inserted = [...chapters, newChap];
     const dest = host?.index ?? partGroups.length;
     const updated = moveChapterToPart(inserted, inserted.length - 1, dest);
+    beginEditForInsert();
     persistChapters(updated, newChap.id);
     setChapterEdit(true);
-    toast({ type: "success", title: "Chapter Created", description: `Added ${newChap.title}.` });
+    focusTitleAfterAdd.current = true;
+    toast({
+      type: "success",
+      title: "Chapter added",
+      description: `New chapter in ${host ? groupTitle(host.index, host.name, host.partKey) : "a new part"} — type its title now.`,
+    });
   };
 
   const addSubchapter = (parentIdx?: number) => {
@@ -856,9 +944,11 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
       resourceLinks: [],
     };
     const updated = createSubchapter(chapters, hostIdx, newChap);
+    beginEditForInsert();
     persistChapters(updated, newChap.id);
     setChapterEdit(true);
-    toast({ type: "success", title: "Sub-chapter Created", description: `Added ${newChap.title} under ${host?.title || "chapter"}.` });
+    focusTitleAfterAdd.current = true;
+    toast({ type: "success", title: "Sub-chapter added", description: `Nested under ${host?.title || "chapter"} — type its title now.` });
   };
 
   // Handle Delete Chapter
@@ -1074,6 +1164,14 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
             {label}.
           </span>
           <span className="truncate whitespace-nowrap flex-1 min-w-0">{displayTitle}</span>
+          {chapterLevels[idx] ? (
+            <span
+              className={`text-[9px] font-bold uppercase tracking-wide px-1 rounded border shrink-0 ${LEVEL_BADGE_CLASS[chapterLevels[idx]]}`}
+              title={`${LEVEL_LABELS[chapterLevels[idx]]}${normalizeLevel(chap.level) ? "" : " (auto from position)"}`}
+            >
+              {LEVEL_LABELS[chapterLevels[idx]].slice(0, 3)}
+            </span>
+          ) : null}
           <span className={`text-[10px] font-mono shrink-0 ${isActive ? "text-amber-200" : "text-[#8A9B95]"}`}>
             {chap.estimatedMinutes || 15}m
           </span>
@@ -1130,7 +1228,7 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
   // Inline formatting helper for **bold** and `code` without raw Markdown tokens
   const parseInlineFormatting = (text: string) => {
     if (!text) return "";
-    let clean = text.replace(/^#+\s*/, "").replace(/^[-*]\s+/, "");
+    const clean = text.replace(/^#+\s*/, "").replace(/^[-*]\s+/, "");
     const markParts = clean.split(/(<mark data-hl="[^"]*" data-c="[^"]*">[\s\S]*?<\/mark>)/g);
 
     return markParts.map((chunk, markIdx) => {
@@ -1861,6 +1959,32 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
               </div>
               )}
 
+              <div className="px-2 pt-2" role="radiogroup" aria-label="Filter chapters by level">
+                <div className="flex flex-wrap gap-1">
+                  {(["all", ...CHAPTER_LEVELS] as LevelFilter[]).map((lvl) => {
+                    const on = chapterLevelFilter === lvl;
+                    const count = lvl === "all" ? totalChapters : levelCounts[lvl];
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={lvl !== "all" && count === 0}
+                        onClick={() => selectChapterLevel(lvl)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors disabled:opacity-40 ${
+                          on
+                            ? "bg-[#1C2A26] text-[#FAF7F2] border-[#1C2A26]"
+                            : "bg-white text-[#52635E] border-[#E7E0D3] hover:text-[#1C2A26] hover:border-[#D97706]"
+                        }`}
+                      >
+                        {lvl === "all" ? "All" : LEVEL_LABELS[lvl]} <span className="opacity-70">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="relative px-2 pt-2">
                 <Search className="w-3.5 h-3.5 text-[#8A9B95] absolute left-4 top-[1.125rem] pointer-events-none" />
                 <input
@@ -1883,10 +2007,17 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
               </div>
 
               <div className="px-1.5 pt-2 pb-2 space-y-3 overflow-y-auto min-h-0 flex-1 scrollbar-thin">
-                {filteredPartGroups.length === 0 && (
-                  <p className="text-xs text-[#8A9B95] px-1.5">No matching chapters.</p>
+                {visiblePartGroups.length === 0 && (
+                  <p className="text-xs text-[#8A9B95] px-1.5">
+                    No matching chapters.
+                    {chapterLevelFilter !== "all" && (
+                      <button type="button" onClick={() => selectChapterLevel("all")} className="ml-1 font-bold text-[#D97706] hover:underline">
+                        Show all levels
+                      </button>
+                    )}
+                  </p>
                 )}
-                {filteredPartGroups.map((part) => (
+                {visiblePartGroups.map((part) => (
                   <div key={part.partKey} className="space-y-0.5">
                     <div className={`flex items-center gap-1 px-1.5 py-1 rounded-lg ${isEditingParts ? "bg-white border border-[#E7E0D3]" : ""}`}>
                       {isEditingParts && (
@@ -2018,6 +2149,12 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
                   <span className="text-xs font-serif-display font-bold text-[#D97706]">
                     {activeChapterNumber ? `Chapter ${activeChapterNumber}` : `Lesson ${activeChapterIndex + 1}`} of {totalChapters}
                   </span>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md border ${LEVEL_BADGE_CLASS[activeLevel]}`}
+                    title={activeLevelIsExplicit ? "Chapter level" : "Level derived from the chapter's position in the manual"}
+                  >
+                    {LEVEL_LABELS[activeLevel]}
+                  </span>
 
                   <div className="flex items-center bg-[#FAF7F2] border border-[#E7E0D3] rounded-lg p-0.5 text-xs">
                     <button
@@ -2127,6 +2264,7 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
               <div className="space-y-1 pb-1">
                 {chapterEdit ? (
                   <input
+                    ref={chapterTitleRef}
                     value={activeChapter.title}
                     onChange={(e) => patchActiveChapter({ title: e.target.value })}
                     className="w-full bg-transparent font-serif-display text-xl sm:text-2xl lg:text-3xl font-bold text-[#1C2A26] leading-tight focus:outline-none border-b border-transparent focus:border-[#D97706]"
@@ -2174,6 +2312,24 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
                         aria-label="Minutes"
                       />
                       min
+                    </label>
+                    <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8A9B95]">
+                      Level
+                      <select
+                        value={normalizeLevel(activeChapter.level) ?? ""}
+                        onChange={(e) => patchActiveChapter({ level: normalizeLevel(e.target.value) })}
+                        className="bg-transparent border-b border-[#E7E0D3] focus:outline-none focus:border-[#D97706] text-[#1C2A26] py-0.5"
+                        aria-label="Chapter level"
+                      >
+                        <option value="">
+                          Auto ({LEVEL_LABELS[levelForPosition(activeChapterIndex, totalChapters)]})
+                        </option>
+                        {CHAPTER_LEVELS.map((lvl) => (
+                          <option key={lvl} value={lvl}>
+                            {LEVEL_LABELS[lvl]}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                   </div>
                 ) : activePartGroup ? (
@@ -2259,22 +2415,28 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
 
 
               {/* Bottom Navigation Buttons */}
-              <div className="flex items-center justify-between pt-4 border-t border-[#E7E0D3]">
+              <div className="flex items-center justify-between gap-2 pt-4 border-t border-[#E7E0D3]">
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={activeChapterIndex === 0}
-                  onClick={() => setActiveChapterIndex((prev) => Math.max(0, prev - 1))}
+                  disabled={prevNavIndex == null}
+                  onClick={() => prevNavIndex != null && setActiveChapterIndex(prevNavIndex)}
                   leftIcon={<ChevronLeft className="w-4 h-4" />}
                 >
                   Previous Chapter
                 </Button>
 
+                {chapterLevelFilter !== "all" && (
+                  <span className="text-[10px] font-bold text-[#8A9B95] text-center">
+                    {LEVEL_LABELS[chapterLevelFilter]} chapters only
+                  </span>
+                )}
+
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={activeChapterIndex === totalChapters - 1}
-                  onClick={() => setActiveChapterIndex((prev) => Math.min(totalChapters - 1, prev + 1))}
+                  disabled={nextNavIndex == null}
+                  onClick={() => nextNavIndex != null && setActiveChapterIndex(nextNavIndex)}
                   rightIcon={<ChevronRight className="w-4 h-4" />}
                 >
                   Next Chapter

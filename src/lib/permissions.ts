@@ -34,6 +34,26 @@ export const ADMIN_PERMISSIONS: Permissions = {
   canUseAI: true,
 };
 
+/** Roles the admin can assign. ADMIN is reserved for the single protected `admin` account. */
+export const ASSIGNABLE_ROLES = ["USER", "EDITOR", "MANAGER"] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
+export const ROLE_LABELS: Record<AssignableRole, string> = {
+  USER: "Learner (read only)",
+  EDITOR: "Editor (create, edit, merge, reorder)",
+  MANAGER: "Manager (all content rights + AI)",
+};
+
+export const ROLE_PRESETS: Record<AssignableRole, Permissions> = {
+  USER: { ...VIEWER_PERMISSIONS },
+  EDITOR: { canCreate: true, canEdit: true, canDelete: false, canMerge: true, canReorder: true, canUseAI: false },
+  MANAGER: { ...ADMIN_PERMISSIONS },
+};
+
+export function isAssignableRole(role: unknown): role is AssignableRole {
+  return typeof role === "string" && (ASSIGNABLE_ROLES as readonly string[]).includes(role);
+}
+
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   canCreate: "Create manuals",
   canEdit: "Edit manuals / parts / chapters",
@@ -51,11 +71,9 @@ export function isProtectedAdminEmail(email: string | null | undefined) {
   return String(email || "").trim().toLowerCase() === SEED_ADMIN_EMAIL;
 }
 
+/** There is exactly one admin: the protected `admin` account. ADMIN_EMAIL is no longer used. */
 export function adminEmails() {
-  const extra = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const set = new Set([SEED_ADMIN_EMAIL]);
-  if (extra) set.add(extra);
-  return set;
+  return new Set([SEED_ADMIN_EMAIL]);
 }
 
 export function emailIsAdmin(email: string | null | undefined) {

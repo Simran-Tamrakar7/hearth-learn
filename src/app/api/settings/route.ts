@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       await prisma.note.deleteMany({ where: { userId } });
       await prisma.chapterMarginNote.deleteMany({ where: { userId } });
       await prisma.showcaseItem.deleteMany({ where: { userId } });
-      await prisma.streak.update({
+      await prisma.streak.updateMany({
         where: { userId },
         data: { currentCount: 1, lastCheckIn: new Date() },
       });

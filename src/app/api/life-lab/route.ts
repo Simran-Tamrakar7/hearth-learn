@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletion } from "@/lib/openai";
 import { requireSessionUser } from "@/lib/apiSession";
+import { gateUser } from "@/lib/siteGate";
 import { arenaGeneratePrompt } from "@/app/life-simulator/_content/arenaPrompts";
 
 function parseJson(text: string) {
@@ -31,8 +32,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const gate = await requireSessionUser();
-  if (!gate.ok) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  const gate = await gateUser({ feature: "lifeLab", permission: "canUseAI" });
+  if (!gate.ok) return gate.response;
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "generate");
   const arenaId = String(body.arenaId || "interview");

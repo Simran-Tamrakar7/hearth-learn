@@ -3,6 +3,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { resolveActorUserId } from "@/lib/apiSession";
+import { siteFeatureEnabled } from "@/lib/siteGate";
+
+async function notesOff() {
+  return !(await siteFeatureEnabled("notes"));
+}
 
 export async function GET() {
   try {
@@ -26,6 +31,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    if (await notesOff()) {
+      return NextResponse.json({ error: "Notes are turned off by the admin." }, { status: 403 });
+    }
     const { title, body, trailId } = await req.json();
     const userId = await resolveActorUserId();
 

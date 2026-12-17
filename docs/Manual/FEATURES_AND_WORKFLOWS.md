@@ -28,7 +28,8 @@ All routes except `/login*` require sign-in (enforced in `src/proxy.ts`). Each f
 | `/rest/cookbook` | `rest/cookbook/` | Recipes (built-in + user CRUD) | localStorage |
 | `/profile` | `profile/` | Name, avatar, change password, stats, badges | `user/profile`, `auth/change-password` |
 | `/settings` | `settings/` | Appearance, reading prefs, data; admins: rooms + categories | `me/prefs`, `admin/features` |
-| `/admin` | `admin/` | Approvals, user table, permissions, bulk actions, feature flags | `admin/users`, `admin/features` |
+| `/admin` | `admin/` | Approvals, user table, roles, permissions, bulk actions, feature flags | `admin/users`, `admin/features` |
+| `/api-docs` | `api-docs/` | Swagger UI for every API (admin only) | `openapi` |
 | `/certificates/[id]` | `certificates/[id]/` | Printable trail certificate | `certificates/generate` |
 
 Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, Notes, AI, Showcase Wall; Rest button → Break Room; avatar menu → Profile, Admin (admins), Settings, Sign out. Rooms are hidden by site feature flags.
@@ -36,9 +37,9 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 ## Key workflows
 
 ### Signup → approval → login
-1. `/login/signup` → `POST /api/auth/register` (email + password ≥ 4 chars; duplicate → 400).
-2. Non-admin users are created `status=PENDING` (admin emails → `ACTIVE`, `role=ADMIN`). No email is sent at signup.
-3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED` and permissions, and `notifyUserStatus()` (`src/lib/mail.ts`) emails the user.
+1. `/login/signup` → `POST /api/auth/register`: email validated and stored lowercase, password ≥ 8 chars (`passwordError`), name ≤ 80 chars; duplicate (any case) → 400.
+2. **Every** signup is created `role=USER`, `status=PENDING`, no permissions. Google first sign-in also creates a `PENDING` user. No email is sent at signup.
+3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED`, a role (`USER`/`EDITOR`/`MANAGER`) and/or individual permissions; `notifyUserStatus()` (`src/lib/mail.ts`) emails the user on approve/reject. Changes apply on the user's next request (JWT is refreshed from the DB each time); rejecting cuts off an active session.
 4. Login: Credentials provider checks bcrypt hash and status. JWT carries role/status/permissions.
 
 ### Forgot password
@@ -48,22 +49,41 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 - Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.
 - Reader tabs: **Full Content / Summary / Quiz & Activities**. Full Content renders `blocks[]`; if absent, `##` headings in `contentMarkdown` become blocks (`###` stay nested); pipe tables render as HTML tables; else legacy insight fields (`why`, `when`, `practical`, …).
 - Progress + custom TOC in localStorage (`hearth_manual_<…>`, `hearth_manual_custom_data_<id>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale localStorage is dropped.
-- Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights`; "review later" items surface on `/notes`.
+- Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights` (a user can only create/update/delete their own ids); "review later" items surface on `/notes`.
 - Quiz: `POST /api/ai/quiz` (falls back with `fallback:true` when AI unavailable).
 - Export: PDF / DOCX / Print (`features/export.tsx`).
+
+### Chapter levels (Beginner / Intermediate / Advanced / Pro)
+- `ChapterRecord.level` is optional (free string for legacy values; `normalizeLevel()` maps "Mid"→intermediate, "expert"→pro).
+- No level → derived from TOC position: `floor(index*4/total)` → beginner/intermediate/advanced/pro. Sub-chapters inherit their parent. Derived levels are computed at render, never saved.
+- Reader sidebar: level chips (All + 4, with counts) above the TOC search filter the TOC; Prev/Next stay within the chosen level; badges on TOC rows and the chapter header.
+- `/manuals` catalog: Level chips hide manuals with no chapters at that level; cards link to `?level=…`.
+- Editors set a chapter's level in the chapter editor ("Auto" or a level); saved via the normal path (localStorage; builtins also via `/api/manuals/chapter`).
+
+### Add New manual (`/manuals`, needs `canCreate`)
+Form: Name (required, ≤ 80), Description, Category (default Foundations), Tags, Cover URL (http/https, else default). Inline errors + focus on first error; duplicate title → error with "Open it" link; colliding slugs get `-2`, `-3`…; Enter submits, Escape closes; button disabled while creating; success toast then opens in edit mode. Logic: `features/addManual.ts`.
 
 ### Editing a manual (permission-gated in UI via `useAuthz`)
 - Pencil on chapter header/catalog card → markdown toolbar editor (Summary, Full Content).
 - Block editor: Add Block (filtered by manual `allowedBlockTypes`), Add Row (1/2/3 columns), drag via @dnd-kit; incomplete blocks save as drafts.
 - TOC edit: move, merge, delete chapters; delete whole manual.
-- For builtin slugs, saves call `POST /api/manuals/chapter` which **writes `src/app/manuals/types/<slug>/part-N/chapter-M.ts` on disk** (dev-only in practice; Vercel FS is read-only). Other edits stay in localStorage.
+- For builtin slugs, saves call `POST /api/manuals/chapter` (requires `canEdit`) which **writes `src/app/manuals/types/<slug>/part-N/chapter-M.ts` on disk** (dev-only in practice; Vercel FS is read-only). Other edits stay in localStorage.
 - AI manual generation: `POST /api/manuals/generate` requires `canUseAI` + `OPENAI_API_KEY`.
 
 ### Prisma trails, streaks, badges
 `/dashboard` checkbox → `POST /api/progress/toggle` creates/deletes `Progress`; on a new calendar day `bumpStreakIfNewDay()` increments `Streak`; first completion awards `first_chapter` badge (`src/lib/trailProgressActions.ts`). Reading manuals does **not** affect streaks.
 
 ### Certificates
-`/certificates/[id]` → `POST /api/certificates/generate` with `{ trailId }`. User comes from the session (demo fallback). Returns the existing `TrailCertificate` or creates one with code `HEARTH-CERT-2026-XXXXXX`. It does **not** check that the trail is complete.
+`/certificates/[id]` → `POST /api/certificates/generate` with `{ trailId }`. User comes from the session. Returns the existing `TrailCertificate`, or — only if the user has completed **every** chapter of that trail — creates one with code `HEARTH-CERT-<year>-<8 hex>` (crypto random). Otherwise 403.
+
+### Room flags and AI permission (server-enforced)
+| API | Needs |
+|---|---|
+| `ai/coach`, `ai/cv` | `canUseAI` + room `aiCoach` on |
+| `ai/quiz` | without `canUseAI` or with `aiCoach` off → offline practice quiz (`fallback:true`), never an error |
+| `life-lab` POST | `canUseAI` + room `lifeLab` on |
+| `notes` POST | room `notes` on |
+Admins bypass room flags (to test before switching on). Pages for switched-off rooms still open by URL; their APIs refuse.
 
 ### Life Lab
 Arenas: `interview, bughunt, founder, crisis, negotiation, refactor` (`life-simulator/_content/<arena>/meta.ts`, prompts in `arenaPrompts.ts`, UI `_ui/ArenaStudio.tsx`). `/api/life-lab`: generate scenario, evaluate answer → scores + XP stored in `LifeLabAttempt`, GET history. Returns 503 if AI not configured.
@@ -82,7 +102,7 @@ Featured repos: `showcase-wall/_content/_registry.ts`. User items: `ShowcaseItem
 - Site-wide flags (`SiteConfig.features`): `watchDesk, library, lifeLab, notes, aiCoach, breakRoom, cookbook, onboarding, analytics, chapterStudio` — admin-only `POST /api/admin/features`. `watchDesk`, `onboarding`, `analytics` and `chapterStudio` have no reference outside `src/lib/prefs.ts`, so toggling them likely does nothing yet.
 
 ### Admin
-`/admin` → `GET/PATCH /api/admin/users`: list users with activity, approve/reject, change role/permissions, bulk ops. The protected seed admin and any `ADMIN`-role user cannot be rejected/disabled or have permissions downgraded (`patchOne` in `admin/users/route.ts`).
+`/admin` → `GET/PATCH /api/admin/users`: list users with activity, approve/reject, assign role (`USER`/`EDITOR`/`MANAGER`; `ADMIN` is refused), toggle permissions, bulk ops. The single `admin` account cannot be rejected, disabled, re-roled or downgraded (`patchOne` in `admin/users/route.ts`). The user panel in `/admin` has a Role dropdown and permission chips.
 
 ## Adding / changing content catalogs
 
@@ -95,4 +115,5 @@ Featured repos: `showcase-wall/_content/_registry.ts`. User items: `ShowcaseItem
 | Toolkit | `toolkits/_content/<id>/meta.ts` + `_registry.ts` import | |
 | Life Lab arena | `life-simulator/_content/<arena>/meta.ts` + `_registry.ts` (page switches on id) | |
 | Games / recipes | `rest/games/_content.ts`, `rest/cookbook/_content.ts` (typed arrays) | |
-| Archive item | set `status: "archived"` in its registry | Delete = remove line, move folder to `_archive/` |
+| Archive item | set `status: "archived"` in its registry (folder stays; direct URLs keep working) | |
+| Soft-delete | remove the registry object **and** its static import, then move the folder to `_content/_archive/` (a leftover import breaks the build) | Restore = move back + re-add object/import |

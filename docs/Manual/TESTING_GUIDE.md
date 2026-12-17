@@ -18,24 +18,34 @@ node --experimental-strip-types src/lib/passwordReset.check.ts
 node --experimental-strip-types src/lib/permissions.check.ts
 node --experimental-strip-types src/lib/prefs.check.ts
 node --experimental-strip-types src/lib/trailProgress.check.ts
+node --experimental-strip-types src/lib/authSecret.check.ts
+node --experimental-strip-types src/app/manuals/features/levels.check.ts
+node --experimental-strip-types src/app/manuals/features/addManual.check.ts
 npm run build                                      # final gate (also pushes schema)
 ```
 `*.check.ts` files are assertion scripts: exit non-zero on failure. Add a sibling `<module>.check.ts` when you add pure logic to `src/lib`.
-Note: `docs/local-dev.md` lists `src/app/manuals/_lib/*.check.ts` — that folder no longer exists.
+
+## End-to-end API smoke test
+With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (≈40 checks). See "Smoke test" below.
 
 ## Test accounts
-- Seed (`npx tsx prisma/seed.ts`) creates a protected **admin** account (email `admin`) and a **demo** user `demo@hearth.study`. Passwords are defined in `prisma/seed.ts` — read them there; do not paste them into docs, commits or chat.
+- The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`npx tsx prisma/seed.ts`, destructive) also adds a demo learner `demo@hearth.study` (password in `prisma/seed.ts`).
 - For permission testing create a normal user via `/login/signup` (lands `PENDING`), approve it in `/admin`, then toggle individual permissions.
-- Set `ADMIN_EMAIL` to auto-promote a chosen email.
 - Without `RESEND_API_KEY` locally, forgot-password returns `devCode` in the response so the flow is testable. Reset limits: 60 s resend cooldown, 5 sends/hour, 5 verify attempts, 15 min expiry.
 
 ## Manual verification checklist
 | Area | Steps |
 |---|---|
 | Auth gate | Signed out → any page redirects to `/login?callbackUrl=…`; `/admin` as USER → `/dashboard?unauthorized=1` |
-| Signup | New user → pending screen; approve in admin → can log in |
+| Signup | New user → pending screen; approve in admin → can log in. Password < 8 chars or bad email → error. Signing up as `admin` → refused |
+| Isolation | As user A create note/highlight/showcase item; as user B confirm they are invisible and B cannot delete/overwrite them by id |
+| API gate | Signed out, `fetch("/api/notes")` → JSON 401; pending user → 403; non-admin `/api/admin/users` → 403 |
+| Permissions | User without `canEdit` → `POST /api/manuals/chapter` returns 403 |
+| Certificates | Incomplete trail → 403; after all chapters → certificate issued |
 | Reset | Forgot → code → verify → new password → log in |
 | Manuals | Each of 6 builtins opens; tabs render; tables render; export PDF/DOCX/Print |
+| Levels | Reader level chips filter the TOC; Prev/Next stay in the level; `/manuals` Level chips hide manuals without that level; choice remembered per user |
+| Add New | Empty name → inline error; duplicate title → error with "Open it"; Enter submits, Escape closes; button disables while creating; hidden without `canCreate` |
 | Editing | With `canEdit`: edit chapter, add block/row, drag; without: controls hidden |
 | Highlights | Highlight text, mark review-later, see it on `/notes` |
 | Dashboard | Toggle trail chapter; streak increments only on a new day |
@@ -48,3 +58,12 @@ Note: `docs/local-dev.md` lists `src/app/manuals/_lib/*.check.ts` — that folde
 - Manual content changed → run chapter-independence + chapter-blocks checks; regen index if files added/removed.
 - Schema changed → `prisma db push`, re-seed locally, exercise affected routes.
 - Update `docs/Manual/` for any behavioural change.
+
+## Smoke test (scripted)
+```bash
+# terminal 1 — throwaway database, never your dev.db
+export DATABASE_URL="file:./smoke.db"; npx prisma db push --skip-generate; npx next dev -p 3123
+# terminal 2
+B=http://localhost:3123 bash scripts/smoke-auth.sh
+```
+`scripts/smoke-auth.sh` prints PASS/FAIL per check and a total. Delete `prisma/smoke.db` afterwards (gitignored).

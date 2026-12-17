@@ -35,21 +35,32 @@ Conventions inside `src/app`:
 1. **`src/proxy.ts`** runs on every non-static path:
    - Redirects legacy `/signup`, `/forgot-password`, `/reset-password` → `/login/...`.
    - Public: `/login*`, `/api/auth*`. Signed-in users hitting sign-in pages go to `/dashboard`.
-   - No JWT → redirect `/login?callbackUrl=<path>` (this includes `/api/*`: unauthenticated API calls get a redirect to the login page, not a JSON 401).
-   - `token.status` ≠ `ACTIVE` → `/login?pending=1` or `?rejected=1`.
-   - `/admin*` with role ≠ `ADMIN` → `/dashboard?unauthorized=1`.
+   - No JWT → pages redirect to `/login?callbackUrl=<path>`; `/api/*` returns JSON **401**.
+   - `token.status` ≠ `ACTIVE` → pages go to `/login?pending=1` or `?rejected=1`; APIs return JSON **403**.
+   - `/admin*`, `/api/admin*`, `/api-docs`, `/api/openapi` with role ≠ `ADMIN` → page redirect `/dashboard?unauthorized=1`, API **403**.
+   - Only real static files (path ending in `.ext`, not under `/api/`) skip the gate.
+   - Secret comes from `authSecret()` (`src/lib/authSecret.ts`). In production a missing `NEXTAUTH_SECRET` means nobody is signed in (fail closed); locally a dev-only value is used.
 2. Page (mostly client components) fetches `/api/*`.
 3. Route handler resolves the user with one of:
-   - `resolveActorUserId()` (`src/lib/apiSession.ts`) — session, else **demo user** `demo@hearth.study` fallback (opt-out with `allowDemo:false`).
-   - `requireSessionUser()` — active session only.
+   - `requireSessionUser()` / `resolveActorUserId()` (`src/lib/apiSession.ts`) — signed-in user with status `ACTIVE` only. There is **no demo-user fallback**: every row is written for, and read by, its owner.
    - `requireAdmin()` / `requirePermission(key)` (`src/lib/roles.ts`).
+   - `gateUser({ feature, permission })` (`src/lib/siteGate.ts`) — active user + room flag on (admin bypasses) + permission. Used by AI, Life Lab and Notes routes.
 4. Prisma client singleton `src/lib/prisma.ts`; DB URL resolved by `src/lib/databaseUrl.ts`.
 
 ## Auth & authorization
 
 - `src/lib/auth.ts`: JWT strategy, custom pages under `/login`. Credentials provider (bcrypt) rejects PENDING/REJECTED. Google provider only registered when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; new Google users are created `PENDING` unless admin email.
-- Admin emails: seed account `admin` plus optional `ADMIN_EMAIL` env (`permissions.ts:adminEmails`). Admin emails are auto-promoted on login.
-- Roles: `ADMIN` | `USER`. Status: `PENDING` | `ACTIVE` | `REJECTED`.
+- **Exactly one admin**: the protected account with username/email `admin` (created by `ensureSeedAdmin()` in `src/lib/auth.ts`, password `admin` unless `SEED_ADMIN_PASSWORD` (8+ chars) is set — owner decision). `ADMIN_EMAIL` is no longer used. `ensureSeedAdmin()` also demotes any other `ADMIN`-role row to `MANAGER` and re-activates the admin if needed.
+- Every signup (password or Google) is `PENDING` until the admin approves it and assigns a role.
+- Roles: `ADMIN` (only the `admin` account) and the assignable presets in `permissions.ts` (`ASSIGNABLE_ROLES`, `ROLE_PRESETS`):
+
+  | Role | Permissions preset |
+  |---|---|
+  | `USER` (Learner) | none (read only) |
+  | `EDITOR` | canCreate, canEdit, canMerge, canReorder |
+  | `MANAGER` | all six incl. canDelete, canUseAI |
+
+  Assigning a role resets permissions to its preset; the admin can then toggle individual permissions. Status: `PENDING` | `ACTIVE` | `REJECTED`.
 - Granular permissions (JSON on `User.permissions`): `canCreate, canEdit, canDelete, canMerge, canReorder, canUseAI`. Admin = all true. Client hook: `src/lib/useAuthz.ts`; kebab-menu helper `kebabItemsFor()`.
 - Session carries `role`, `status`, `permissions` (see `src/types/next-auth.d.ts`).
 - Client helpers: `useIsAdmin()`, `useAppUserId()`, `usePermissions()` in `src/lib/useAuthz.ts`.
@@ -69,6 +80,7 @@ types/<slug>/part-N/chapter-M.ts  →  types/<slug>/chapters-manifest.ts (genera
 - `types/<slug>/toc.ts` = structure only; `meta.json` = manual metadata.
 - `src/app/manuals/types.ts` = `ChapterRecord` shape.
 - Chapter files may import **only** `import type { ChapterRecord } from "../../../types";` (enforced by `scripts/check-chapter-independence.ts`).
+- `features/levels.ts` (+ `levels.check.ts`): chapter levels `beginner|intermediate|advanced|pro`, `normalizeLevel()` (maps legacy "Mid"/"expert"…), position-based default, filtering and level-aware prev/next. `features/useLevelFilter.ts`: per-user, per-manual saved level (key base `hearth_manual_level_filter_<manualId>` via `userScope`). `features/addManual.ts` (+ check): Add New validation and unique slugs.
 - `features/`: `reader.tsx`, `ChapterFullContent.tsx`, `ChapterReaderPanels.tsx`, `catalog.tsx`, `categorization.tsx`, `export.tsx` (PDF/DOCX/print), `highlights.tsx`, `insightBoxes.tsx`, `local-storage.ts`, `mdTables.ts`.
 - `features/blocks/`: typed content blocks (`types.ts`, `registry.tsx`, `BlockShell`, `BlockEditor`, `BlockViews`, `BlockBodies`, `ColumnsEditor`, `FormattedField`, `blockLayout.ts`).
 - `features/edit/`: `ChapterContentEditor`, `LessonContentEditor`, `chapterDisk.ts` (calls `/api/manuals/chapter` to write chapter files), `editHistory.ts`, `lessonFormat.ts`.

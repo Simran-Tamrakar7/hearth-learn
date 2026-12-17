@@ -22,6 +22,7 @@ import { applyManualOverlay, getUserManual, hiddenManualSlugs, purgeRemovedManua
 import { subscribeCategories } from "@/app/manuals/features/categorization";
 import { AddManualControl, ManualCard, RecentlyViewed } from "@/app/manuals/features/catalog";
 import { usePermissions } from "@/lib/useAuthz";
+import { CHAPTER_LEVELS, LEVEL_LABELS, countLevels, resolveChapterLevels, type LevelFilter } from "@/app/manuals/features/levels";
 
 type GenreRow = {
   id: string;
@@ -63,6 +64,7 @@ export default function ManualsCatalogPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedTag, setSelectedTag] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>("all");
   const [pinnedManuals, setPinnedManuals] = useState<ReturnType<typeof resolvePinnedManual>[]>([]);
   const [pinnedShowcase, setPinnedShowcase] = useState<PinnedItemMetadata[]>([]);
   const [userManuals, setUserManuals] = useState<ManualItem[]>([]);
@@ -97,7 +99,14 @@ export default function ManualsCatalogPage() {
     [userManuals, builtinCatalog]
   );
 
+  // Chapters per level for each manual (explicit level or derived from TOC position — features/levels.ts).
+  const levelCountsBySlug = useMemo(
+    () => new Map(catalogSource.map((m) => [m.slug, countLevels(resolveChapterLevels(m.chapters || []))])),
+    [catalogSource]
+  );
+
   const filteredManuals = catalogSource.filter((manual) => {
+    if (levelFilter !== "all" && !levelCountsBySlug.get(manual.slug)?.[levelFilter]) return false;
     const matchesCategory = selectedCategory === "All" || manual.category === selectedCategory;
     const matchesTag = !selectedTag || (manual.tags || []).includes(selectedTag);
     const needle = searchQuery.trim().toLowerCase();
@@ -278,7 +287,7 @@ export default function ManualsCatalogPage() {
                 Pathwise paths, grouped by craft — open a category, then work it chapter by chapter.
               </p>
             </div>
-            {perms.canCreate ? <AddManualControl /> : null}
+            {perms.canCreate ? <AddManualControl existing={catalogSource} /> : null}
           </div>
 
           <div className="pt-1 sm:max-w-md">
@@ -313,6 +322,25 @@ export default function ManualsCatalogPage() {
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-1.5 -mt-6" role="radiogroup" aria-label="Filter manuals by chapter level">
+          <span className="text-[11px] font-bold text-[#8A9B95] mr-1">Level</span>
+          {(["all", ...CHAPTER_LEVELS] as LevelFilter[]).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              role="radio"
+              aria-checked={levelFilter === lvl}
+              onClick={() => setLevelFilter(lvl)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                levelFilter === lvl
+                  ? "bg-[#1C2A26] text-[#FAF7F2] border-[#1C2A26]"
+                  : "bg-white text-[#52635E] border-[#E7E0D3] hover:text-[#1C2A26] hover:border-[#D97706]"
+              }`}
+            >
+              {lvl === "all" ? "All levels" : LEVEL_LABELS[lvl]}
+            </button>
+          ))}
+        </div>
         {selectedTag ? (
           <div className="flex items-center gap-2 -mt-6">
             <span className="text-xs text-[#52635E]">Filtered by tag</span>
@@ -341,6 +369,8 @@ export default function ManualsCatalogPage() {
                     key={manual.id}
                     manual={manual}
                     pinned={pinnedIds.has(manualPinId(manual.slug))}
+                    level={levelFilter === "all" ? undefined : levelFilter}
+                    levelCount={levelFilter === "all" ? undefined : levelCountsBySlug.get(manual.slug)?.[levelFilter]}
                     canEdit={perms.canEdit}
                     canDelete={perms.canDelete}
                     onTagClick={setSelectedTag}

@@ -7,6 +7,7 @@ export function manualChapterToRecord(ch: ManualChapter): ChapterRecord {
     overlayNo: ch.overlayNo,
     title: ch.title,
     minutes: ch.estimatedMinutes || 20,
+    ...(ch.level ? { level: ch.level } : {}),
     overviewText: ch.overviewText || "",
     why: ch.why,
     when: ch.when,

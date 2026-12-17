@@ -1,16 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin } from "lucide-react";
+import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin, X } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { PinButton, manualPinId, togglePinnedItem } from "@/components/ui/PinButton";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/context/ThemeContext";
 import type { ManualItem } from "@/app/manuals/types";
-import { emptyManual, saveUserManual } from "@/app/manuals/features/local-storage";
+import { emptyManual, getUserManuals, saveUserManual } from "@/app/manuals/features/local-storage";
+import {
+  MANUAL_TITLE_MAX,
+  findTitleClash,
+  slugifyManualTitle,
+  uniqueManualSlug,
+  validateNewManual,
+  type ExistingManual,
+  type NewManualErrors,
+} from "@/app/manuals/features/addManual";
+import { usePermissions } from "@/lib/useAuthz";
+import { LEVEL_LABELS, type ChapterLevel } from "@/app/manuals/features/levels";
+import { appUserId, isScopeReady, subscribeUserScope } from "@/lib/userScope";
 import { listedCategories, subscribeCategories, TagInput } from "@/app/manuals/features/categorization";
 import { getRecentManuals, getResume, type RecentManual } from "@/lib/readerMemory";
 
@@ -94,15 +106,21 @@ export function ManualCard({
   onTagClick,
   canEdit,
   canDelete,
+  level,
+  levelCount,
 }: {
   manual: ManualItem;
   pinned?: boolean;
+  /** Catalog level filter: card shows "N <level> chapters" and opens the reader pre-filtered. */
+  level?: ChapterLevel;
+  levelCount?: number;
   onDelete?: () => void;
   onTagClick?: (tag: string) => void;
   canEdit?: boolean;
   canDelete?: boolean;
 }) {
   const pinId = manualPinId(manual.slug);
+  const href = level ? `/manuals/${manual.slug}?level=${level}` : `/manuals/${manual.slug}`;
 
   return (
     <motion.div whileHover={{ y: -6, scale: 1.02 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
@@ -127,7 +145,7 @@ export function ManualCard({
             variant="icon"
           />
         </div>
-        <Link href={`/manuals/${manual.slug}`} className="block h-full">
+        <Link href={href} className="block h-full">
           <Card
             variant="default"
             hoverable={true}
@@ -160,6 +178,11 @@ export function ManualCard({
                     <Clock className="w-3.5 h-3.5 text-[#D97706]" /> {manual.estimatedTime}
                   </span>
                 </div>
+                {level && levelCount ? (
+                  <span className="inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide bg-[#FAF7F2] border-[#E7E0D3] text-[#1C2A26]">
+                    {levelCount} {LEVEL_LABELS[level]} chapter{levelCount === 1 ? "" : "s"}
+                  </span>
+                ) : null}
                 <div className="space-y-1">
                   <h2 className="font-serif-display text-lg font-bold text-[#1C2A26] group-hover:text-[#D97706] transition-colors leading-snug">
                     {manual.title}
@@ -199,118 +222,271 @@ export function ManualCard({
   );
 }
 
-export function AddManualControl() {
+export function AddManualControl({ existing = [] }: { existing?: ExistingManual[] }) {
   const router = useRouter();
   const { primaryColor } = useTheme();
+  const { toast } = useToast();
+  const perms = usePermissions();
+  const formId = useId();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("Foundations");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [coverImage, setCoverImage] = useState("");
+  const [errors, setErrors] = useState<NewManualErrors>({});
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [cats, setCats] = useState<string[]>(() => listedCategories());
   const nameRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => subscribeCategories(setCats), []);
   useEffect(() => {
     if (open) nameRef.current?.focus();
   }, [open]);
 
+  const defaultCategory = cats.includes("Foundations") ? "Foundations" : cats[0] || "Foundations";
+  const effectiveCategory = cats.includes(category) ? category : defaultCategory;
+  const allExisting = (): ExistingManual[] => [...existing, ...getUserManuals()];
+  const clash = findTitleClash(title, allExisting());
+
+  function reset() {
+    setTitle("");
+    setDescription("");
+    setCategory("");
+    setTags([]);
+    setCoverImage("");
+    setErrors({});
+  }
+
+  function close() {
+    setOpen(false);
+    reset();
+    // Return focus to the trigger once it re-renders.
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const name = title.trim();
-    if (!name) {
+    if (busyRef.current) return;
+    const list = allExisting();
+    const found = validateNewManual({ title, coverImage }, list);
+    setErrors(found);
+    if (found.title) {
       nameRef.current?.focus();
       return;
     }
-    const saved = saveUserManual(emptyManual(name, { category, tags, coverImage: coverImage.trim() || undefined }));
+    if (found.coverImage) {
+      coverRef.current?.focus();
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    const name = title.trim();
+    const slug = uniqueManualSlug(`user-${slugifyManualTitle(name)}`, list.map((m) => m.slug));
+    const saved = saveUserManual(
+      emptyManual(name, {
+        slug,
+        category: effectiveCategory,
+        tags,
+        description,
+        coverImage: coverImage.trim() || undefined,
+      })
+    );
+    toast({ type: "success", title: "Manual created", description: `“${saved.title}” is ready — add your first chapter.` });
     setOpen(false);
-    setTitle("");
-    setTags([]);
-    setCoverImage("");
+    reset();
     router.push(`/manuals/${saved.slug}?edit=1`);
+    // Component may stay mounted until navigation completes; release the guard shortly after.
+    setTimeout(() => {
+      busyRef.current = false;
+      setBusy(false);
+    }, 1500);
   }
+
+  if (!perms.canCreate) return null;
 
   if (!open) {
     return (
       <button
+        ref={triggerRef}
         type="button"
         aria-label="Add manual"
+        aria-expanded={false}
+        aria-controls={formId}
         onClick={() => setOpen(true)}
-        className="shrink-0 inline-flex items-center justify-center h-11 w-11 rounded-2xl text-[#FAF7F2] hover:opacity-90 shadow-xs"
+        className="shrink-0 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-2xl text-[#FAF7F2] text-xs font-semibold hover:opacity-90 shadow-xs"
         style={{ backgroundColor: primaryColor }}
       >
         <Plus className="w-5 h-5" />
+        <span>New manual</span>
       </button>
     );
   }
 
+  const fieldCls = (bad?: boolean) =>
+    `w-full px-3 text-sm bg-white border rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D97706]/30 ${
+      bad ? "border-rose-400 focus:border-rose-500" : "border-[#E7E0D3] focus:border-[#D97706]"
+    }`;
+  const titleError = errors.title;
+  const liveClash = !errors.title && clash ? clash : undefined;
+
   return (
-    <form onSubmit={submit} className="shrink-0 flex flex-col gap-2 w-full sm:w-80">
-      <div className="flex items-center gap-2">
-        <input
-          ref={nameRef}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false);
-              setTitle("");
-              setTags([]);
-            }
-          }}
-          placeholder="Manual name"
-          aria-label="Manual name"
-          className="h-11 flex-1 px-3 text-sm bg-white border border-[#E7E0D3] rounded-2xl focus:outline-none focus:border-[#D97706] shadow-xs"
-        />
-        <button
-          type="submit"
-          className="h-11 px-4 rounded-2xl text-[#FAF7F2] text-xs font-semibold hover:opacity-90 shadow-xs"
-          style={{ backgroundColor: primaryColor }}
-        >
-          Open
+    <form
+      id={formId}
+      onSubmit={submit}
+      noValidate
+      aria-label="New manual"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      className="shrink-0 w-full sm:w-96 flex flex-col gap-3 p-4 bg-white border border-[#E7E0D3] rounded-2xl shadow-sm"
+    >
+      <div className="flex items-center justify-between">
+        <p className="font-serif-display text-base font-bold text-[#1C2A26]">New manual</p>
+        <button type="button" onClick={close} aria-label="Cancel new manual" className="p-1 rounded-lg text-[#8A9B95] hover:text-[#1C2A26]">
+          <X className="w-4 h-4" />
         </button>
       </div>
-      <input
-        value={coverImage}
-        onChange={(e) => setCoverImage(e.target.value)}
-        placeholder="Cover image URL (optional)"
-        aria-label="Cover image URL"
-        className="h-10 px-3 text-xs bg-white border border-[#E7E0D3] rounded-2xl focus:outline-none focus:border-[#D97706] w-full"
-      />
-      <select
-        value={cats.includes(category) ? category : cats[0] || category}
-        onChange={(e) => setCategory(e.target.value)}
-        aria-label="Category"
-        className="h-10 px-3 text-xs bg-white border border-[#E7E0D3] rounded-2xl focus:outline-none focus:border-[#D97706]"
-      >
-        {cats.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
-      <TagInput tags={tags} onChange={setTags} />
+
+      <div className="space-y-1">
+        <label htmlFor={`${formId}-title`} className="text-[11px] font-bold text-[#52635E]">
+          Name <span className="text-rose-600">*</span>
+        </label>
+        <input
+          id={`${formId}-title`}
+          ref={nameRef}
+          value={title}
+          maxLength={MANUAL_TITLE_MAX + 20}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            if (errors.title) setErrors((x) => ({ ...x, title: undefined }));
+          }}
+          placeholder="e.g. API Testing Basics"
+          aria-invalid={Boolean(titleError)}
+          aria-describedby={titleError || liveClash ? `${formId}-title-msg` : undefined}
+          className={`${fieldCls(Boolean(titleError))} h-11`}
+        />
+        {titleError || liveClash ? (
+          <p id={`${formId}-title-msg`} role={titleError ? "alert" : undefined} className={`text-[11px] ${titleError ? "text-rose-700" : "text-amber-700"}`}>
+            {titleError || "A manual with this name already exists."}{" "}
+            {clash ? (
+              <Link href={`/manuals/${clash.slug}`} className="font-bold underline">
+                Open it
+              </Link>
+            ) : null}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={`${formId}-desc`} className="text-[11px] font-bold text-[#52635E]">
+          Short description <span className="font-normal text-[#8A9B95]">(optional)</span>
+        </label>
+        <textarea
+          id={`${formId}-desc`}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter submits like the other fields; Shift+Enter adds a line break.
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+          rows={2}
+          maxLength={240}
+          placeholder="What will readers learn?"
+          className={`${fieldCls()} py-2 resize-none`}
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={`${formId}-cat`} className="text-[11px] font-bold text-[#52635E]">
+          Category
+        </label>
+        <select
+          id={`${formId}-cat`}
+          value={effectiveCategory}
+          onChange={(e) => setCategory(e.target.value)}
+          className={`${fieldCls()} h-10`}
+        >
+          {cats.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-1">
+        <span className="text-[11px] font-bold text-[#52635E]">
+          Tags <span className="font-normal text-[#8A9B95]">(optional — Enter to add)</span>
+        </span>
+        <TagInput tags={tags} onChange={setTags} />
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={`${formId}-cover`} className="text-[11px] font-bold text-[#52635E]">
+          Cover image URL <span className="font-normal text-[#8A9B95]">(optional — a default cover is used)</span>
+        </label>
+        <input
+          id={`${formId}-cover`}
+          ref={coverRef}
+          type="url"
+          inputMode="url"
+          value={coverImage}
+          onChange={(e) => {
+            setCoverImage(e.target.value);
+            if (errors.coverImage) setErrors((x) => ({ ...x, coverImage: undefined }));
+          }}
+          placeholder="https://…"
+          aria-invalid={Boolean(errors.coverImage)}
+          aria-describedby={errors.coverImage ? `${formId}-cover-msg` : undefined}
+          className={`${fieldCls(Boolean(errors.coverImage))} h-10`}
+        />
+        {errors.coverImage ? (
+          <p id={`${formId}-cover-msg`} role="alert" className="text-[11px] text-rose-700">
+            {errors.coverImage}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <button type="button" onClick={close} className="h-10 px-4 rounded-xl border border-[#E7E0D3] text-xs font-semibold text-[#52635E] hover:text-[#1C2A26]">
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={busy}
+          className="h-10 px-4 rounded-xl text-[#FAF7F2] text-xs font-semibold hover:opacity-90 shadow-xs disabled:opacity-60"
+          style={{ backgroundColor: primaryColor }}
+        >
+          {busy ? "Creating…" : "Create & open"}
+        </button>
+      </div>
     </form>
   );
 }
 
 export function RecentlyViewed() {
-  const [recent, setRecent] = useState<RecentManual[]>([]);
-  const [resumeSlug, setResumeSlug] = useState<string | null>(null);
-  const [resumeIndex, setResumeIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    const list = getRecentManuals();
-    setRecent(list);
+  // Re-read when the signed-in user scope changes; "" on the server so hydration matches.
+  const scope = useSyncExternalStore(
+    subscribeUserScope,
+    () => (isScopeReady() ? appUserId() : ""),
+    () => ""
+  );
+  const { recent, resumeSlug, resumeIndex } = useMemo(() => {
+    const list: RecentManual[] = scope ? getRecentManuals() : [];
     const first = list[0];
-    if (first) {
-      const r = getResume(first.slug);
-      if (r) {
-        setResumeSlug(first.slug);
-        setResumeIndex(r.chapterIndex ?? 0);
-      }
-    }
-  }, []);
+    const r = first ? getResume(first.slug) : null;
+    return { recent: list, resumeSlug: r ? first.slug : null, resumeIndex: r ? r.chapterIndex ?? 0 : null };
+  }, [scope]);
 
   if (!recent.length) return null;
 

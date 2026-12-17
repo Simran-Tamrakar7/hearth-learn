@@ -1,11 +1,12 @@
 /* API: /api/ai/cv  — used by PAGE /ai (CV Maker). Map: ../../CODE-FOR-THIS-API.md */
 
 import { NextResponse } from "next/server";
-import { chatCompletion, requireSessionUser } from "@/lib/openai";
+import { chatCompletion } from "@/lib/openai";
+import { gateUser } from "@/lib/siteGate";
 
 export async function POST(req: Request) {
-  const gate = await requireSessionUser();
-  if (!gate.ok) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
+  const gate = await gateUser({ feature: "aiCoach", permission: "canUseAI" });
+  if (!gate.ok) return gate.response;
 
   const body = await req.json().catch(() => ({}));
   const template = String(body.template || "Classic");

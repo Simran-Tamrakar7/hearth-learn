@@ -15,6 +15,7 @@ import {
   emailIsAdmin,
   stringifyPermissions,
 } from "@/lib/permissions";
+import { authSecret, seedAdminPassword } from "@/lib/authSecret";
 
 export async function ensureSeedAdmin() {
   // Drop any leftover first-login password gates (change password from Profile instead).
@@ -22,8 +23,22 @@ export async function ensureSeedAdmin() {
     where: { mustChangePassword: true },
     data: { mustChangePassword: false },
   });
+  // Only one admin exists: demote any other ADMIN-role row (e.g. old ADMIN_EMAIL promotions) to MANAGER.
+  await prisma.user.updateMany({
+    where: { role: ADMIN_ROLE, NOT: { email: SEED_ADMIN_EMAIL } },
+    data: { role: "MANAGER" },
+  });
   const existing = await prisma.user.findUnique({ where: { email: SEED_ADMIN_EMAIL } });
-  if (existing) return existing;
+  if (existing) {
+    if (existing.role !== ADMIN_ROLE || existing.status !== STATUS_ACTIVE) {
+      return prisma.user.update({
+        where: { id: existing.id },
+        data: { role: ADMIN_ROLE, status: STATUS_ACTIVE, permissions: stringifyPermissions(ADMIN_PERMISSIONS) },
+      });
+    }
+    return existing;
+  }
+  const seedPassword = seedAdminPassword();
   return prisma.user.create({
     data: {
       email: SEED_ADMIN_EMAIL,
@@ -32,7 +47,7 @@ export async function ensureSeedAdmin() {
       status: STATUS_ACTIVE,
       mustChangePassword: false,
       permissions: stringifyPermissions(ADMIN_PERMISSIONS),
-      passwordHash: await bcrypt.hash("admin", 10),
+      passwordHash: await bcrypt.hash(seedPassword, 10),
     },
   });
 }
@@ -91,9 +106,9 @@ export const authOptions: NextAuthOptions = {
           await ensureSeedAdmin();
 
           const email = credentials.email.trim();
-          const user = await prisma.user.findUnique({
-            where: { email },
-          });
+          const user =
+            (await prisma.user.findUnique({ where: { email } })) ??
+            (await prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
 
           if (!user || !user.passwordHash) {
             throw new Error("No account found with this email");
@@ -137,10 +152,12 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account }) {
       await ensureSeedAdmin();
       if (account?.provider !== "google") return true;
-      const email = user.email?.trim();
+      const email = user.email?.trim().toLowerCase();
       if (!email) return "/login?error=NoEmail";
 
-      let dbUser = await prisma.user.findUnique({ where: { email } });
+      let dbUser =
+        (await prisma.user.findUnique({ where: { email: user.email!.trim() } })) ??
+        (await prisma.user.findUnique({ where: { email } }));
       if (!dbUser) {
         const admin = emailIsAdmin(email);
         dbUser = await prisma.user.create({
@@ -205,5 +222,5 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
   },
-  secret: process.env.NEXTAUTH_SECRET || "hearth-secret-key-2026-super-secure",
+  secret: authSecret(),
 };
