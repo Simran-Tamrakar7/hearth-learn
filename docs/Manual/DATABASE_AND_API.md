@@ -1,5 +1,7 @@
 # Database and API
 
+> Long version (every model, keys, queries, env vars, backups, and the planned Neon PostgreSQL migration): [`docs/Database/DATABASE.md`](../Database/DATABASE.md).
+
 ## Database
 
 Prisma 5, SQLite, `prisma/schema.prisma`. No migrations folder — schema is applied with `prisma db push` (also inside `npm run build`). JSON is stored as **strings** (SQLite): parse with helpers, never assume objects.

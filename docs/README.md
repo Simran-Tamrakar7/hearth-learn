@@ -7,6 +7,7 @@ Everything lives in **[`docs/Manual/`](./Manual/MASTER_PROJECT_MANUAL.md)** — 
 | [USER_MANUAL.md](./Manual/USER_MANUAL.md) · [USER_MANUAL.html](./Manual/USER_MANUAL.html) | People using the site (learners and the admin) |
 | [MASTER_PROJECT_MANUAL.md](./Manual/MASTER_PROJECT_MANUAL.md) | Developers / AI assistants — start here |
 | [AI_INSTRUCTIONS.md](./Manual/AI_INSTRUCTIONS.md) | Rules for AI coding tools |
+| [Database/DATABASE.md](./Database/DATABASE.md) | Database in depth: models, queries, env vars, backups, Neon PostgreSQL plan |
 | Swagger UI at `/api-docs` (admin) | Every API, try-it-out |
 
 Other places with docs:

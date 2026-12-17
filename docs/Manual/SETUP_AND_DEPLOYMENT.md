@@ -49,7 +49,7 @@ NEXTAUTH_SECRET="<any long random string>"
 - Git-push deploys (`vercel.json` → `deploymentEnabled`).
 - Set env vars in Vercel project settings.
 - SQLite on Vercel: `next.config.ts` traces `prisma/dev.db` into the bundle; `databaseUrl.ts` copies it to `/tmp/hearth.db` on cold start. **Data written in production is per-instance and lost on redeploy/cold start.** A persistent DB (e.g. Postgres/Turso) needs a provider change in `schema.prisma` — not done.
-- `prisma/dev.db` is gitignored (`*.db`). `npm run build` runs `prisma db push`, which creates an **empty, unseeded** `prisma/dev.db` that is then bundled. So production starts with no users until someone signs up (admin emails are auto-activated).
+- `prisma/dev.db` is gitignored (`*.db`). `npm run build` runs `prisma db push`, which creates an **empty, unseeded** `prisma/dev.db` that is then bundled. So production starts with no users; the `admin` account is created by `ensureSeedAdmin()` (`src/lib/auth.ts`) on the first sign-in or registration. Full database guide and the planned Neon PostgreSQL move: [`docs/Database/DATABASE.md`](../Database/DATABASE.md).
 - `/api/manuals/chapter` cannot write on Vercel (read-only FS).
 
 ## Troubleshooting
