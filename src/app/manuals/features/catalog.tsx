@@ -4,13 +4,13 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin, X, Trash2 } from "lucide-react";
+import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin, X, Trash2, Lock, BadgeCheck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { PinButton, manualPinId, togglePinnedItem } from "@/components/ui/PinButton";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/context/ThemeContext";
 import type { ManualItem } from "@/app/manuals/types";
-import { emptyManual, getUserManuals, saveUserManual } from "@/app/manuals/features/local-storage";
+import { createManual, emptyManual, getUserManuals, type Visibility } from "@/app/manuals/features/local-storage";
 import { isKeptBuiltinSlug } from "@/app/manuals/registry";
 import {
   MANUAL_TITLE_MAX,
@@ -109,8 +109,14 @@ export function ManualCard({
   canDelete,
   level,
   levelCount,
+  visibility,
+  ownerName,
 }: {
   manual: ManualItem;
+  /** SHARED = official (Learning Library), PRIVATE = someone's own manual. */
+  visibility?: Visibility;
+  /** Shown on private manuals that belong to someone else (admin view). */
+  ownerName?: string | null;
   pinned?: boolean;
   /** Catalog level filter: card shows "N <level> chapters" and opens the reader pre-filtered. */
   level?: ChapterLevel;
@@ -177,6 +183,17 @@ export function ManualCard({
                 <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#1C2A26] text-[#D97706] text-[10px] font-bold uppercase tracking-wider shadow-2xs">
                   {manual.category}
                 </span>
+                {visibility ? (
+                  <span
+                    title={visibility === "SHARED" ? "Official manual — visible to everyone" : "Private — only you and the admin can see it"}
+                    className={`absolute bottom-3 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-2xs ${
+                      visibility === "SHARED" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {visibility === "SHARED" ? <BadgeCheck className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                    {visibility === "SHARED" ? "Official" : ownerName ? `Private · ${ownerName}` : "Private"}
+                  </span>
+                ) : null}
                 {pinned && (
                   <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#D97706] text-[10px] font-bold uppercase tracking-wider">
                     <Pin className="w-3 h-3 fill-current" /> Pinned
@@ -236,7 +253,14 @@ export function ManualCard({
   );
 }
 
-export function AddManualControl({ existing = [] }: { existing?: ExistingManual[] }) {
+export function AddManualControl({
+  existing = [],
+  visibility = "PRIVATE",
+}: {
+  existing?: ExistingManual[];
+  /** SHARED: official manual in the Learning Library (admin). PRIVATE: in My Manuals. */
+  visibility?: Visibility;
+}) {
   const router = useRouter();
   const { primaryColor } = useTheme();
   const { toast } = useToast();
@@ -282,7 +306,7 @@ export function AddManualControl({ existing = [] }: { existing?: ExistingManual[
     requestAnimationFrame(() => triggerRef.current?.focus());
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busyRef.current) return;
     const list = allExisting();
@@ -300,16 +324,29 @@ export function AddManualControl({ existing = [] }: { existing?: ExistingManual[
     setBusy(true);
     const name = title.trim();
     const slug = uniqueManualSlug(`user-${slugifyManualTitle(name)}`, list.map((m) => m.slug));
-    const saved = saveUserManual(
-      emptyManual(name, {
-        slug,
-        category: effectiveCategory,
-        tags,
-        description,
-        coverImage: coverImage.trim() || undefined,
-      })
-    );
-    toast({ type: "success", title: "Manual created", description: `“${saved.title}” is ready — add your first chapter.` });
+    let saved;
+    try {
+      saved = await createManual(
+        emptyManual(name, {
+          slug,
+          category: effectiveCategory,
+          tags,
+          description,
+          coverImage: coverImage.trim() || undefined,
+        }),
+        visibility
+      );
+    } catch (error) {
+      toast({ type: "error", title: "Manual not created", description: error instanceof Error ? error.message : "Please try again." });
+      busyRef.current = false;
+      setBusy(false);
+      return;
+    }
+    toast({
+      type: "success",
+      title: visibility === "SHARED" ? "Official manual created" : "Private manual created",
+      description: `“${saved.title}” is ready — add your first chapter.`,
+    });
     setOpen(false);
     reset();
     router.push(`/manuals/${saved.slug}?edit=1`);
@@ -335,7 +372,7 @@ export function AddManualControl({ existing = [] }: { existing?: ExistingManual[
         style={{ backgroundColor: primaryColor }}
       >
         <Plus className="w-5 h-5" />
-        <span>New manual</span>
+        <span>{visibility === "SHARED" ? "New official manual" : "New private manual"}</span>
       </button>
     );
   }

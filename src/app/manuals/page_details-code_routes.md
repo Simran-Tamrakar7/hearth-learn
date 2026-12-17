@@ -24,7 +24,7 @@ manuals/
 │   ├── highlights.tsx            ← highlight store + Highlightable UI
 │   ├── mdTables.ts               ← GFM pipe-table parse (reader + export)
 │   ├── blocks/                   ← BlockShell + registry + ColumnsEditor + per-row layout + dnd
-│   ├── local-storage.ts          ← manual store: per-user localStorage + account sync (/api/manuals/content)
+│   ├── local-storage.ts          ← manual store: browser cache of the Manual table (/api/manuals, versioned saves; rules in src/lib/manualAccess.ts)
 │   └── edit/
 │       ├── ChapterContentEditor.tsx  ← field editor + in-session undo
 │       ├── LessonContentEditor.tsx   ← markdown toolbar (Add) vs typing (Edit)

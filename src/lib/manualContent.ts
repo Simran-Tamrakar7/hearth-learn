@@ -23,6 +23,11 @@ export function manualEditsKey(manualId: string) {
   return `${MANUAL_EDITS_PREFIX}${manualId}`;
 }
 
+/** Keys the browser may still write here. Manuals and their edits go to /api/manuals. */
+export function isWritablePreferenceKey(key: string) {
+  return key === HIDDEN_MANUALS_KEY || key === MANUAL_CATEGORIES_KEY;
+}
+
 export function isSyncedManualKey(key: unknown): key is string {
   if (typeof key !== "string" || key.length > 200) return false;
   if (key === USER_MANUALS_KEY || key === HIDDEN_MANUALS_KEY || key === MANUAL_CATEGORIES_KEY) return true;

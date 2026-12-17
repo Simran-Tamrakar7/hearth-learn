@@ -63,20 +63,29 @@ The credentials provider's `email` field takes an email, a phone number or the `
 Every email has a text and branded HTML body. Without `RESEND_API_KEY` it is logged (`[hearth-mail]`) instead. Emails are fire-and-forget (`sendQuietly`) so a mail outage never fails signup/approval. The `admin` username is not a mailbox and is skipped.
 
 ### Reading a manual
-- Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from the manual store (`hearth_user_manuals_v1`).
+- Catalog from `MANUALS` in `src/app/manuals/registry.ts` (built-in) + the `Manual` table (made in the app). `/manuals` has three shelves: **Learning Library** (SHARED/official: built-ins + admin-published), **My Manuals** (your PRIVATE manuals), **Learners' manuals** (admin only: other users' private manuals). Cards and the reader show an **Official** / **Private** badge.
 - Reader tabs: **Full Content / Summary / Quiz & Activities**. Full Content renders `blocks[]`; if absent, `##` headings in `contentMarkdown` become blocks (`###` stay nested); pipe tables render as HTML tables; else legacy insight fields (`why`, `when`, `practical`, …).
-- Edits to a manual (title, tags, cover, chapters) are saved under `hearth_manual_custom_data_<manualId>`; reading progress stays browser-only (`hearth_manual_<…>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale edits are dropped.
+- Edits to a manual (title, tags, cover, chapters) are saved in its `Manual` row (built-in: the official-edits row, admin only; app-made: `data.customData`); reading progress stays browser-only (`hearth_manual_<…>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale edits are dropped.
 
-### How manual content is saved (one path)
+### Manual visibility, ownership and saving
+| Who | Learning Library (SHARED) | Own private manuals | Others' private manuals |
+|---|---|---|---|
+| Admin | create, edit, delete (built-ins: edit only) | create, edit, delete | view, edit, delete |
+| Learner | read only | create (needs **Create**), edit (**Edit**), delete (**Delete**) — permissions the admin assigns | invisible (API answers 404) |
+
+Chapters are stored inside their manual, so they always follow these rules. Owner and visibility come from the session/row, never from the request body. Rules: `src/lib/manualAccess.ts` (checked in `/api/manuals*`, mirrored in the UI).
+
 | Step | Where |
 |---|---|
-| UI calls `saveUserManual`, `writeManualEdits`, `hideManual`, `deleteUserManual`, category functions | `src/app/manuals/features/local-storage.ts`, `categorization.tsx` |
-| All of them go through `writeManualData(key, value)` → per-user localStorage + queued `PUT`/`DELETE /api/manuals/content` (600 ms debounce, flushed on tab close) | `local-storage.ts` |
-| Server validates the key (`isSyncedManualKey`), size and JSON, checks a content permission, upserts `ManualContent(userId, key)` | `src/app/api/manuals/content/route.ts`, `src/lib/manualContent.ts` |
-| On sign-in `Providers` calls `syncManualContent()`: account copy → browser (account wins), browser-only keys → account (first run / after a DB reset), then `MANUAL_SYNC_EVENT` so open pages re-read | `src/components/Providers.tsx` |
-| `/manuals/[slug]` waits for `manualContentReady()` before deciding a user manual doesn't exist | `[slug]/page.tsx` |
+| Sign-in: `Providers` → `syncManualContent()` loads preferences, then `GET /api/manuals?scope=all` (server also migrates that user's old ManualContent manuals once), then uploads old browser-only manuals (`hearth_user_manuals_v1`) as PRIVATE | `src/components/Providers.tsx`, `features/local-storage.ts` |
+| Pages read the browser cache (`hearth_manuals_db_v2::<userId>`) synchronously | `getUserManuals`, `readManualEdits`, `manualAccessFor` |
+| New manual: `createManual(manual, visibility)` → `POST /api/manuals` (slug may change if taken) | `features/catalog.tsx` |
+| Edits: `saveUserManual` / `writeManualEdits` update the cache and queue `PUT /api/manuals/<slug>` with `baseVersion` (600 ms debounce, flushed on tab close, retried with back-off when offline) | `local-storage.ts` |
+| Stale save → 409: the server copy replaces the cache and a toast says to reload; permission errors and failed saves also show a toast | `local-storage.ts` |
+| Delete: `deleteUserManual` → `DELETE /api/manuals/<slug>`; put back with a toast if the server refuses | `local-storage.ts` |
+| Hidden manuals + category list: `writeManualData` → `/api/manuals/content` | `local-storage.ts`, `categorization.tsx` |
 
-Manual content is **per user**: an Editor's new manual or chapter edits are not shown to other users. `purgeRemovedManualCatalog()` only forgets data for manuals that no longer exist; it never touches user manuals or categories.
+`purgeRemovedManualCatalog()` only unpins manuals that no longer exist and un-hides built-ins; it never deletes manual content.
 - Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights` (a user can only create/update/delete their own ids); "review later" items surface on `/notes`.
 - Quiz: `POST /api/ai/quiz` (falls back with `fallback:true` when AI unavailable).
 - Export: PDF / DOCX / Print (`features/export.tsx`).

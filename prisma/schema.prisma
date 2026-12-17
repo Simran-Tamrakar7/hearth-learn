@@ -39,6 +39,7 @@ model User {
   manualHighlights    ManualHighlight[]
   lifeLabAttempts     LifeLabAttempt[]
   manualContent       ManualContent[]
+  ownedManuals        Manual[]          @relation("ManualOwner")
 }
 
 model Trail {
@@ -302,4 +303,30 @@ model ManualContent {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, key])
+}
+
+/// Saved manuals: the database copy is the source of truth (the browser only caches it).
+/// - source BUILTIN: an official manual shipped in src/app/manuals/types/<slug>/;
+///   the row holds the admin's official edits (title, tags, cover, chapters …).
+/// - source USER: a manual created in the app; the row holds the whole manual.
+/// visibility SHARED = everyone signed in can read; only the admin can change it.
+/// visibility PRIVATE = only the owner (and the admin) can read; only they can change it.
+/// Chapters live inside `data` and therefore always follow the manual's access.
+/// Rules: src/lib/manualAccess.ts · API: /api/manuals, /api/manuals/[slug]
+model Manual {
+  id          String   @id // "manual-<slug>", same id the reader already uses
+  slug        String   @unique // URL: /manuals/<slug>
+  source      String // BUILTIN | USER
+  visibility  String // SHARED | PRIVATE
+  ownerId     String? // creator of a USER manual; null for BUILTIN (no owner)
+  createdById String? // who created the row (never taken from the request body)
+  data        String // JSON: ManualItem (USER) or official edits (BUILTIN)
+  version     Int      @default(1) // bumped on every save; stale saves get 409
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner User? @relation("ManualOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([visibility])
+  @@index([ownerId])
 }

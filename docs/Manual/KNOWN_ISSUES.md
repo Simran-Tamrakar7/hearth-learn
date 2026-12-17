@@ -11,10 +11,15 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🟠 Prisma trail slugs don't match manual slugs; `/trails/[slug]` redirects to `/manuals/[slug]` → trail links from dashboard can 404.
 - 🟠 `/api/settings` exists but the `/settings` page doesn't call it (settings use ThemeContext + `/api/me/prefs`).
 - 🟠 Manual reading progress is localStorage-only: not synced across devices, doesn't count for streaks.
-- 🟠 In-app chapter edits for builtins are also written to the repo's `.ts` chapter files via `/api/manuals/chapter` only where the filesystem is writable (local dev). The per-user copy is always saved to the account (`ManualContent`).
+- 🟠 In-app chapter edits for builtins (admin only) are also written to the repo's `.ts` chapter files via `/api/manuals/chapter` only where the filesystem is writable (local dev). The official copy is always saved to the database (`Manual`).
 - 🟠 Saving an edit to a builtin manual in local dev rewrites that chapter's `.ts` file through `/api/manuals/chapter` (`chapterDisk.ts`), re-ordering keys and dropping `phase` / `partName`. Check `git diff` after editing builtins locally and revert unintended chapter-file changes.
-- 🔴 **Production database is temporary.** On Vercel the SQLite file lives in `/tmp` and is reset on cold starts, so account data (users, notes, `ManualContent`, …) can disappear. Manual content survives because each browser re-uploads its copy on the next sign-in, but a brand-new device after a reset sees nothing. Permanent fix: a hosted database (e.g. Turso/libSQL or Postgres) — owner decision, needs an account and a `DATABASE_URL`.
-- 🟡 Manual content is per user. If new manuals/chapters should be shared with everyone, that needs a shared (non-user) store and an approval rule — not built.
+- 🟠 No migration history (`prisma/migrations/` missing) and `npm run build` runs `prisma db push` on every deploy — fine for throwaway SQLite, unsafe for a permanent database. Plan in [`docs/Database/DATABASE.md`](../Database/DATABASE.md) §6.
+- 🔴 **Production database is temporary.** On Vercel the SQLite file lives in `/tmp` and is reset on cold starts, so account data (users, notes, manuals, …) can disappear. Since the database is now the source of truth for manuals, the browser cache does **not** re-upload them after a reset (that would also bring back manuals deleted on another device) — only manuals from the old browser-only format are uploaded once. Permanent fix: a hosted database (e.g. Turso/libSQL or Postgres) — owner decision, needs an account and a `DATABASE_URL`.
+- 🟡 Learners need the **Create** permission (Editor/Manager role, or set by the admin) to make private manuals, and **Edit/Delete** to change/delete them. A plain Learner can read the Learning Library only. Decide whether every learner should get private manuals by default.
+- 🟡 There is no "publish a private manual to the Library" or "change owner" action — by design (only the admin creates shared manuals). Moving one would need an admin-only endpoint.
+- 🟡 After a save is rejected as stale (409), the open editor keeps showing the user's version until the page is reloaded (the toast says so). The database copy is not overwritten.
+- 🟡 Learners' old personal edits of built-in manuals (from the previous per-user version) are kept in `ManualContent` but no longer shown, because official manuals are now the same for everyone.
+- 🟡 App-made manuals keep their edits in `data.customData` next to `data.chapters` (same shape as before) — the chapter list is stored twice per manual. Harmless, but doubles the row size.
 - 🟡 There is no image upload. Manual covers and avatars are image URLs (Unsplash defaults). An upload feature would need persistent file storage (e.g. Vercel Blob), which Vercel's filesystem is not.
 - 🟠 Library has no in-app reader; Prisma `Book/ReadingProgress/Bookmark/Highlight` models are unused.
 - 🟠 `src/app/manuals/[slug]/page.tsx` is ~2,600 lines — high regression risk; change surgically.
@@ -31,6 +36,11 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 ## Dead code
 - Removed in `refactor/manual-storage` (see Fixed). Git history keeps them.
 - `public/guides/testing-types.html` is still linked from the Testing Types manual, so it stays.
+
+## Changed (branch `feat/manual-visibility`, 2026-12-17)
+- Manuals now live in the `Manual` table with **SHARED** (official) / **PRIVATE** (owner) visibility, owner and version. The database is the source of truth; the browser only caches it; stale saves are rejected (409) and failures show a toast.
+- Learners can no longer change official manuals (before, any user with Edit could save personal edits of built-ins, and `/api/manuals/chapter` accepted any Edit user — it is admin-only now).
+- Old saved data is migrated on first sign-in (and with the admin dry-run/run endpoint `/api/admin/manuals/migrate`) without deleting anything.
 
 ## Fixed (branch `refactor/manual-storage`, 2026-12-17)
 - **New manuals disappeared:** opening `/manuals` ran a clean-up that emptied the user-manual list, deleted every non-builtin manual's edits, the category list, and all pins except builtin manuals. It now only removes data for manuals that no longer exist.

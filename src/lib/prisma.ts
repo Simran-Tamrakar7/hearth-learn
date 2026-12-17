@@ -2,7 +2,7 @@
  * HEADING: SHARED — Prisma client
  * Not a page. These pages all use this same file:
  *   every /api/* that talks to the database
- * Map: ./CODE-FOR-SHARED.md
+ * Map: ./page_details-code_routes.md · Database guide: docs/Database/DATABASE.md
  * Changing this file changes all of those pages at once.
  * ========================================================================== */
 

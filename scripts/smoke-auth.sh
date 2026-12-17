@@ -70,17 +70,15 @@ check "other user cannot overwrite highlight" 404 "$(code -b "$D/admin" -X POST 
 check "certificate for unknown trail" 404 "$(code -b "$D/user" -X POST -H "$J" -d '{"trailId":"nope"}' "$B/api/certificates/generate")"
 
 check "make user EDITOR" 200 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"role\":\"EDITOR\"}" "$B/api/admin/users")"
-MK=hearth_user_manuals_v1
-check "EDITOR saves manual content" 200 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"[{\\\"slug\\\":\\\"user-smoke\\\"}]\"}" "$B/api/manuals/content")"
-check "manual content read back" 200 "$(code -b "$D/user" "$B/api/manuals/content")"
-grep -q 'user-smoke' "$D/body" && check "saved manual is returned" yes yes || check "saved manual is returned" yes no
-code -b "$D/admin" "$B/api/manuals/content" >/dev/null; grep -q 'user-smoke' "$D/body" && check "other user cannot see manual content" no yes || check "other user cannot see manual content" no no
+MK=hearth_manual_categories
+check "EDITOR saves manual preference" 200 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"[\\\"smoke-cat\\\"]\"}" "$B/api/manuals/content")"
+check "manual preference read back" 200 "$(code -b "$D/user" "$B/api/manuals/content")"
+grep -q 'smoke-cat' "$D/body" && check "saved preference is returned" yes yes || check "saved preference is returned" yes no
+code -b "$D/admin" "$B/api/manuals/content" >/dev/null; grep -q 'smoke-cat' "$D/body" && check "other user cannot see preference" no yes || check "other user cannot see preference" no no
 check "unknown manual key refused" 400 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_theme","value":"{}"}' "$B/api/manuals/content")"
-check "non-JSON manual value refused" 400 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"not json\"}" "$B/api/manuals/content")"
-check "chapter edits saved" 200 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_manual_custom_data_manual-cypress","value":"{\"title\":\"Mine\"}"}' "$B/api/manuals/content")"
-check "chapter edits deleted" 200 "$(code -b "$D/user" -X DELETE "$B/api/manuals/content?key=hearth_manual_custom_data_manual-cypress")"
-code -b "$D/user" "$B/api/manuals/content" >/dev/null; grep -q 'manual-cypress' "$D/body" && check "deleted edits are gone" no yes || check "deleted edits are gone" no no
-check "EDITOR passes chapter permission (bad body → 400)" 400 "$(code -b "$D/user" -X POST -H "$J" -d '{}' "$B/api/manuals/chapter")"
+check "non-JSON preference refused" 400 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"not json\"}" "$B/api/manuals/content")"
+check "preference deleted" 200 "$(code -b "$D/user" -X DELETE "$B/api/manuals/content?key=$MK")"
+check "EDITOR cannot write official chapter files" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{}' "$B/api/manuals/chapter")"
 check "EDITOR still no AI" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{"input":"x"}' "$B/api/ai/coach")"
 check "grant AI permission" 200 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"permissions\":{\"canUseAI\":true}}" "$B/api/admin/users")"
 c=$(code -b "$D/user" -X POST -H "$J" -d '{"input":"x"}' "$B/api/ai/coach"); [ "$c" = 503 ] || [ "$c" = 200 ] && check "AI allowed after grant (503=no key)" ok ok || check "AI allowed after grant" ok "$c"
@@ -89,6 +87,54 @@ check "AI room off blocks user" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{"i
 code -b "$D/admin" -X POST -H "$J" -d '{"features":{"aiCoach":true}}' "$B/api/admin/features" >/dev/null
 check "admin sees openapi" 200 "$(code -b "$D/admin" "$B/api/openapi")"
 check "admin opens /api-docs" 200 "$(code -b "$D/admin" "$B/api-docs")"
+# ---- Manual visibility & ownership (shared vs private) ----
+U2="smokeb$RANDOM@example.com"
+code -X POST -H "$J" -d "{\"email\":\"$U2\",\"password\":\"$P\",\"name\":\"SmokeB\"}" "$B/api/auth/register" >/dev/null
+code -b "$D/admin" "$B/api/admin/users" >/dev/null
+UID2=$(grep -oE "\"id\":\"[^\"]+\",\"email\":\"$U2\"" "$D/body" | head -1 | sed -E 's/"id":"([^"]+)".*/\1/')
+code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID2\",\"status\":\"ACTIVE\",\"role\":\"MANAGER\"}" "$B/api/admin/users" >/dev/null
+code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"role\":\"MANAGER\"}" "$B/api/admin/users" >/dev/null
+login "$D/userb" "$U2" "$P" >/dev/null
+M='{"title":"T","chapters":[{"id":"c1","title":"One"}]}'
+check "admin creates SHARED manual" 201 "$(code -b "$D/admin" -X POST -H "$J" -d "{\"visibility\":\"SHARED\",\"slug\":\"smoke-shared-$RANDOM\",\"data\":$M}" "$B/api/manuals")"
+SH=$(sed -E 's/.*"slug":"([^"]+)".*/\1/' "$D/body")
+check "user A sees shared manual" 200 "$(code -b "$D/user" "$B/api/manuals/$SH")"
+check "user B sees shared manual" 200 "$(code -b "$D/userb" "$B/api/manuals/$SH")"
+check "learner cannot edit shared" 403 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"baseVersion\":1,\"data\":$M}" "$B/api/manuals/$SH")"
+check "learner cannot delete shared" 403 "$(code -b "$D/user" -X DELETE "$B/api/manuals/$SH")"
+check "learner cannot publish shared" 403 "$(code -b "$D/user" -X POST -H "$J" -d "{\"visibility\":\"SHARED\",\"data\":$M}" "$B/api/manuals")"
+check "learner cannot edit built-in" 403 "$(code -b "$D/user" -X PUT -H "$J" -d '{"baseVersion":0,"data":{"title":"x"}}' "$B/api/manuals/cypress")"
+check "learner cannot write chapter files" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{}' "$B/api/manuals/chapter")"
+check "user A creates PRIVATE manual" 201 "$(code -b "$D/user" -X POST -H "$J" -d "{\"slug\":\"smoke-private-$RANDOM\",\"ownerId\":\"$UID2\",\"data\":$M}" "$B/api/manuals")"
+PR=$(sed -E 's/.*"slug":"([^"]+)".*/\1/' "$D/body")
+grep -q "\"ownerId\":\"$UID_\"" "$D/body" && check "owner comes from session, not body" yes yes || check "owner comes from session, not body" yes no
+grep -q '"visibility":"PRIVATE"' "$D/body" && check "default visibility is PRIVATE" yes yes || check "default visibility is PRIVATE" yes no
+check "user B cannot read A's private" 404 "$(code -b "$D/userb" "$B/api/manuals/$PR")"
+code -b "$D/userb" "$B/api/manuals" >/dev/null; grep -q "$PR" "$D/body" && check "A's private not in B's list" no yes || check "A's private not in B's list" no no
+check "user B cannot edit A's private" 404 "$(code -b "$D/userb" -X PUT -H "$J" -d "{\"baseVersion\":1,\"data\":$M}" "$B/api/manuals/$PR")"
+check "user B cannot delete A's private" 404 "$(code -b "$D/userb" -X DELETE "$B/api/manuals/$PR")"
+check "admin can view A's private" 200 "$(code -b "$D/admin" "$B/api/manuals/$PR")"
+M2='{"title":"T2","chapters":[{"id":"c1","title":"One"},{"id":"c2","title":"Two"}]}'
+check "A edits own private (add chapter)" 200 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"baseVersion\":1,\"data\":$M2}" "$B/api/manuals/$PR")"
+grep -q '"version":2' "$D/body" && check "version bumped" yes yes || check "version bumped" yes no
+check "stale save rejected (409)" 409 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"baseVersion\":1,\"data\":$M}" "$B/api/manuals/$PR")"
+check "duplicate chapter ids rejected" 400 "$(code -b "$D/user" -X PUT -H "$J" -d '{"baseVersion":2,"data":{"title":"T","chapters":[{"id":"c1"},{"id":"c1"}]}}' "$B/api/manuals/$PR")"
+check "changing ownership via body ignored" 200 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"baseVersion\":2,\"data\":{\"title\":\"T3\",\"ownerId\":\"$UID2\",\"visibility\":\"SHARED\",\"chapters\":[{\"id\":\"c1\"}]}}" "$B/api/manuals/$PR")"
+grep -q '"visibility":"PRIVATE"' "$D/body" && grep -q "\"ownerId\":\"$UID_\"" "$D/body" && check "still private, still A's" yes yes || check "still private, still A's" yes no
+check "persisted: A reads it back" 200 "$(code -b "$D/user" "$B/api/manuals/$PR")"
+grep -q '"T3"' "$D/body" && check "latest content stored" yes yes || check "latest content stored" yes no
+check "A deletes own private" 200 "$(code -b "$D/user" -X DELETE "$B/api/manuals/$PR")"
+check "deleted manual is gone" 404 "$(code -b "$D/user" "$B/api/manuals/$PR")"
+check "signed-out manual list is 401" 401 "$(code "$B/api/manuals")"
+CV=0; [ "$(code -b "$D/admin" "$B/api/manuals/cypress")" = 200 ] && CV=$(grep -oE '"version":[0-9]+' "$D/body" | head -1 | cut -d: -f2)
+check "admin edits built-in (official)" 200 "$(code -b "$D/admin" -X PUT -H "$J" -d "{\"baseVersion\":$CV,\"data\":{\"tags\":[\"official\"]}}" "$B/api/manuals/cypress")"
+check "learner sees official edit" 200 "$(code -b "$D/user" "$B/api/manuals/cypress")"
+check "built-in manual itself not deletable by learner" 403 "$(code -b "$D/user" -X DELETE "$B/api/manuals/cypress")"
+check "admin removes official edits" 200 "$(code -b "$D/admin" -X DELETE "$B/api/manuals/cypress")"
+check "admin deletes shared manual" 200 "$(code -b "$D/admin" -X DELETE "$B/api/manuals/$SH")"
+check "learner blocked from migration API" 403 "$(code -b "$D/user" "$B/api/admin/manuals/migrate")"
+check "admin migration dry run" 200 "$(code -b "$D/admin" "$B/api/admin/manuals/migrate")"
+check "old manual keys are read-only now" 410 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_user_manuals_v1","value":"[]"}' "$B/api/manuals/content")"
 check "reject user" 200 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"status\":\"REJECTED\"}" "$B/api/admin/users")"
 check "rejected user cannot write" 401 "$(code -b "$D/user" -X POST -H "$J" -d '{"title":"x","body":"y"}' "$B/api/notes")"
 code -b "$D/user" "$B/api/notes" >/dev/null; grep -q '"secret"' "$D/body" && check "rejected user cannot read own data" no yes || check "rejected user cannot read own data" no no

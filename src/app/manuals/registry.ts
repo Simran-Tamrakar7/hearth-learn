@@ -14,7 +14,9 @@ import { chapters as sqlQaChapters, chapterPaths as sqlQaPaths } from "./types/s
 import type { ChapterRecord } from "./types";
 
 /** Builtin manuals kept in the catalog (all others removed). */
-export const KEPT_BUILTIN_SLUGS = ["playwright", "testing-types", "cypress", "hearth-manual", "jmeter", "sql-qa"] as const;
+import { BUILTIN_MANUAL_SLUGS } from "../../lib/manualAccess";
+/** Built-in (official, shared) manual slugs — defined in src/lib/manualAccess.ts so the API can use them without loading chapters. */
+export const KEPT_BUILTIN_SLUGS = BUILTIN_MANUAL_SLUGS;
 export const KEPT_MANUAL_SLUGS = KEPT_BUILTIN_SLUGS;
 
 export function isKeptBuiltinSlug(slug: string) {

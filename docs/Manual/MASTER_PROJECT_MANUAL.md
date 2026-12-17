@@ -25,8 +25,8 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 ## 3. Three data stores (critical mental model)
 
 1. **TypeScript content files** — manuals, library books, toolkits, Life Lab arenas, games, recipes, featured showcase. Edited by hand; registries are explicit arrays.
-2. **Prisma/SQLite** — users, roles/permissions, **saved manual content (`ManualContent`: user-created manuals, manual edits, hidden manuals, categories)**, notes, Prisma *trails* & progress, streaks, badges, showcase items, certificates, manual highlights, Life Lab attempts, site feature flags, password-reset tokens.
-3. **Browser localStorage (per user, `<key>::<userId>`)** — reading progress, pins, theme, and a fast local copy of the manual content above. Manual content is written through `src/app/manuals/features/local-storage.ts`, which mirrors every change to `/api/manuals/content` and reloads it on sign-in.
+2. **Prisma/SQLite** — users, roles/permissions, **saved manuals (`Manual`: SHARED official manuals + each learner's PRIVATE manuals, with chapters, owner and version — the source of truth)**, manual preferences (`ManualContent`: hidden manuals, categories), notes, Prisma *trails* & progress, streaks, badges, showcase items, certificates, manual highlights, Life Lab attempts, site feature flags, password-reset tokens.
+3. **Browser localStorage (per user, `<key>::<userId>`)** — reading progress, pins, theme, and a cache of the manuals above. Manuals are saved through `src/app/manuals/features/local-storage.ts` → `/api/manuals` (versioned; the database wins), reloaded on sign-in; who may change what is in `src/lib/manualAccess.ts`.
 
 "Trails" in the URL are **manuals** (`/trails/*` redirects to `/manuals/*`). Prisma `Trail` rows are a separate catalog used only by dashboard/APIs.
 

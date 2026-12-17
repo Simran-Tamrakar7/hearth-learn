@@ -21,6 +21,9 @@ These are server routes, not screens. Each `route.ts` has a `API:` comment at th
 | `certificates/generate/route.ts` | `/certificates/[id]` |
 | `quote/daily/route.ts` | `/dashboard` quote |
 | `manuals/generate/route.ts` | AI notes → manual (needs `OPENAI_API_KEY`) |
+| `manuals/route.ts` | list (shared + own private) / create manual — owner from session |
+| `manuals/[slug]/route.ts` | read / versioned save (409 on stale) / delete one manual — rules `src/lib/manualAccess.ts` |
+| `admin/manuals/migrate/route.ts` | admin: dry run (GET) / run (POST) of old ManualContent → Manual migration |
 | `ai/coach/route.ts` | `/ai` Coach modes |
 | `ai/cv/route.ts` | `/ai` CV Maker |
 | `ai/quiz/route.ts` | chapter quiz on `/manuals/[slug]` |

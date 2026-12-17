@@ -28,7 +28,7 @@ npm run build                                      # final gate (also pushes sch
 `*.check.ts` files are assertion scripts: exit non-zero on failure. Add a sibling `<module>.check.ts` when you add pure logic to `src/lib`.
 
 ## End-to-end API smoke test
-With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (63 checks, incl. phone sign-in, forgot-by-phone and manual content save/read/delete/isolation). See "Smoke test" below.
+With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (96 checks, incl. phone sign-in, forgot-by-phone, manual preferences, and shared/private manual permissions: admin publishes, learners read-only, private isolation, ownership can't be changed by payload, stale saves 409, duplicate chapter ids 400). See "Smoke test" below.
 
 ## Test accounts
 - The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`npx tsx prisma/seed.ts`, destructive) also adds a demo learner `demo@hearth.study` (password in `prisma/seed.ts`).
@@ -68,7 +68,11 @@ export DATABASE_URL="file:./smoke.db"; npx prisma db push --skip-generate; npx n
 # terminal 2
 B=http://localhost:3123 bash scripts/smoke-auth.sh
 ```
-`scripts/smoke-auth.sh` prints PASS/FAIL per check and a total. Delete `prisma/smoke.db` afterwards (gitignored).
+`scripts/smoke-auth.sh` prints PASS/FAIL per check and a total. Then the migration check (seeds old-format rows straight into the same throwaway DB, so it needs `DATABASE_URL` set):
+```bash
+DATABASE_URL="file:./smoke.db" bash scripts/check-manual-migration.sh   # 17 checks
+```
+Delete `prisma/smoke.db` afterwards (gitignored).
 
-### Manual persistence (manual browser check)
-Signed in with a content permission: create a manual (**Add**), add a tag to a builtin manual, then (1) open `/manuals` again, (2) clear the browser's localStorage and reload, (3) delete the manual with the bin button and reload. The manual and tag must survive 1–2 and the manual must stay gone after 3. `GET /api/manuals/content` shows what the account holds.
+### Manual visibility and persistence (browser check)
+1. As `admin`: **Learning Library → New official manual**, add a tag. 2. As a learner (Editor/Manager): the manual shows **Official · read-only**, no edit/delete buttons, `?edit=1` does nothing. 3. Learner: **My Manuals → New private manual**, add a tag, clear localStorage, reload — still there (**Private · yours**). 4. A second learner: the private manual is not listed and its URL says "Manual not found". 5. Admin: **Learners' manuals** shows it with the owner's name. 6. Learner deletes it with the bin — gone after reload. 7. Change the manual from another tab/API, then edit in the first tab → toast "Not saved — newer version found", database keeps the newer copy. `GET /api/manuals` shows what the account sees.
