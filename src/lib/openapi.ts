@@ -242,6 +242,20 @@ const schemas: Obj = {
 
 const AI_FORBIDDEN = (room: string) => `user lacks permission \`canUseAI\`; or ${ROOM_OFF.replace("Room", `Room \`${room}\``)}`;
 
+
+const MANUAL_DTO = obj({
+  id: str("`manual-<slug>`"),
+  slug: str(),
+  source: str("BUILTIN (official manual in code) or USER (made in the app)", { enum: ["BUILTIN", "USER"] }),
+  visibility: str("SHARED = everyone signed in; PRIVATE = owner + admin", { enum: ["SHARED", "PRIVATE"] }),
+  ownerId: str("Creator of a USER manual; null for BUILTIN"),
+  ownerName: str(),
+  version: int("Send back as baseVersion when saving"),
+  updatedAt: str(),
+  access: obj({ canEdit: bool(), canDelete: bool(), isOwner: bool() }),
+  data: anyObj("ManualItem (USER) or official edits (BUILTIN); chapters live here"),
+});
+
 const paths: Obj = {
   /* ---------------- Auth ---------------- */
   "/api/auth/{nextauth}": {
@@ -680,7 +694,7 @@ const paths: Obj = {
       tag: "Manuals",
       operationId: "saveManualChapter",
       auth: "session",
-      forbidden: "user lacks permission `canEdit`; or slug is not a builtin disk manual",
+      forbidden: "not the admin (official manual files are admin-only); or slug is not a builtin disk manual",
       summary: "Write one builtin chapter file to disk",
       description: "Writes `src/app/manuals/types/{slug}/{sourceFile}`. Dev-only in practice (needs a writable filesystem).",
       requestBody: body(obj({ slug: str(), sourceFile: str("`part-N/chapter-M.ts`", { pattern: "^part-\\d+/chapter-\\d+\\.ts$" }), chapter: anyObj("ChapterRecord; `id` required") }, ["slug", "sourceFile", "chapter"])),
@@ -691,13 +705,84 @@ const paths: Obj = {
     }),
   },
 
+  "/api/manuals": {
+    get: op({
+      tag: "Manuals",
+      operationId: "listManuals",
+      auth: "session",
+      summary: "Saved manuals you can see",
+      description: "Shared (official) manuals + your own private ones. Admin with `?scope=all` also gets everyone's private manuals. First call per user also migrates their old ManualContent manuals (see /api/admin/manuals/migrate). Rules: `src/lib/manualAccess.ts`.",
+      parameters: [query("scope", "`all` = include other users' private manuals (admin only; ignored otherwise)", false, { type: "string", enum: ["all"] })],
+      responses: { "200": json(obj({ manuals: arr(MANUAL_DTO), canEditShared: bool("You are the admin"), canCreatePrivate: bool() })) },
+    }),
+    post: op({
+      tag: "Manuals",
+      operationId: "createManual",
+      auth: "session",
+      forbidden: "SHARED by a non-admin; PRIVATE without the Create permission",
+      summary: "Create a manual (owner = you, from the session)",
+      description: "Owner and source are never taken from the body. The slug may get a `-2` suffix when taken. `legacy: true` (old browser-only manual upload) returns your existing manual with the same slug instead of creating a copy.",
+      requestBody: body(obj({ data: anyObj("ManualItem: title + chapters (unique chapter ids)"), visibility: str("Default PRIVATE", { enum: ["SHARED", "PRIVATE"] }), slug: str("Wanted slug"), legacy: bool() }, ["data"])),
+      responses: { "201": json(obj({ manual: MANUAL_DTO })), "200": json(obj({ manual: MANUAL_DTO, existed: bool() }), "legacy upload: already in your account"), "400": err("Missing title/chapters, duplicate chapter ids, bad visibility"), "403": err("Not allowed") },
+    }),
+  },
+
+  "/api/manuals/{slug}": {
+    get: op({
+      tag: "Manuals",
+      operationId: "getManual",
+      auth: "session",
+      summary: "One saved manual",
+      parameters: [{ name: "slug", in: "path", required: true, schema: str() }],
+      responses: { "200": json(obj({ manual: MANUAL_DTO })), "404": err("Not found, or a private manual that is not yours") },
+    }),
+    put: op({
+      tag: "Manuals",
+      operationId: "saveManual",
+      auth: "session",
+      forbidden: "official manual and you are not the admin; private manual of someone else (404); no Edit permission",
+      summary: "Save a manual (versioned)",
+      description: "`baseVersion` must equal the stored version (0 = official edits for a built-in manual that has none yet). Otherwise 409 with the newer copy — old browser data can't overwrite newer data. Ownership/visibility fields in `data` are ignored.",
+      parameters: [{ name: "slug", in: "path", required: true, schema: str() }],
+      requestBody: body(obj({ baseVersion: int(), data: anyObj("Whole manual (USER) or official edits (BUILTIN)") }, ["baseVersion", "data"])),
+      responses: { "200": json(obj({ manual: MANUAL_DTO })), "400": err("Missing baseVersion, bad data, duplicate chapter ids"), "404": err("Not found / not visible"), "409": json(obj({ error: str(), manual: MANUAL_DTO }), "Stale version") },
+    }),
+    delete: op({
+      tag: "Manuals",
+      operationId: "deleteManual",
+      auth: "session",
+      forbidden: "official manual and you are not the admin; no Delete permission on your own manual",
+      summary: "Delete a manual (built-in: removes only the admin's official edits)",
+      parameters: [{ name: "slug", in: "path", required: true, schema: str() }],
+      responses: { "200": OK, "404": err("Not found / not visible") },
+    }),
+  },
+
+  "/api/admin/manuals/migrate": {
+    get: op({
+      tag: "Admin",
+      operationId: "manualMigrationDryRun",
+      auth: "admin",
+      summary: "Dry run: what the manual migration would do (writes nothing)",
+      description: "Per user: user-created manuals → PRIVATE (owner = that user), admin's built-in edits → official SHARED edits, learners' built-in edits → left alone. Never deletes or overwrites; old ManualContent rows are kept.",
+      responses: { "200": json(anyObj("{ dryRun, reports[], manualsInDatabase[] }")) },
+    }),
+    post: op({
+      tag: "Admin",
+      operationId: "manualMigrationRun",
+      auth: "admin",
+      summary: "Run the manual migration for every user (idempotent)",
+      responses: { "200": json(anyObj("{ dryRun: false, reports[], manualsInDatabase[] }")) },
+    }),
+  },
+
   "/api/manuals/content": {
     get: op({
       tag: "Manuals",
       operationId: "getManualContent",
       auth: "session",
-      summary: "The signed-in user's saved manual data",
-      description: "One entry per storage key: `hearth_user_manuals_v1` (user-created manuals with chapters), `hearth_manual_custom_data_<manualId>` (edits to a manual), `hearth_hidden_manual_slugs`, `hearth_manual_categories`. Values are the JSON strings the browser keeps in localStorage. Keys: `src/lib/manualContent.ts`.",
+      summary: "The signed-in user's manual preferences (and old saved data)",
+      description: "Writable keys: `hearth_hidden_manual_slugs`, `hearth_manual_categories`. Old keys `hearth_user_manuals_v1` / `hearth_manual_custom_data_<id>` are returned read-only for the migration; manuals are saved through /api/manuals now. Keys: `src/lib/manualContent.ts`.",
       responses: { "200": json(obj({ items: anyObj("Map of key → JSON string") })) },
     }),
     put: op({
@@ -705,11 +790,12 @@ const paths: Obj = {
       operationId: "saveManualContent",
       auth: "session",
       forbidden: "user has none of canCreate / canEdit / canDelete / canMerge / canReorder",
-      summary: "Save one manual storage key",
-      requestBody: body(obj({ key: str("One of the keys listed on GET"), value: str("JSON string, max 2 MB") }, ["key", "value"])),
+      summary: "Save one manual preference key",
+      requestBody: body(obj({ key: str("A writable key listed on GET"), value: str("JSON string, max 2 MB") }, ["key", "value"])),
       responses: {
         "200": OK,
         "400": err("Unknown key, value not a string, or value not JSON"),
+        "410": err("Old manual key — manuals are saved through /api/manuals"),
         "413": err("Value over 2 MB, or more than 300 keys for this user"),
       },
     }),

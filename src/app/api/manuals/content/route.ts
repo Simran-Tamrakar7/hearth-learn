@@ -1,4 +1,6 @@
-/* API: /api/manuals/content — the signed-in user's saved manual data (one row per key).
+/* API: /api/manuals/content — per-user manual preferences (hidden manuals, category list).
+ * Manuals themselves are saved through /api/manuals (Manual table); the old manual keys
+ * here are read-only and only used by the one-time migration.
  * GET  → { items: { [key]: value } }
  * PUT  { key, value }  → save (value is the JSON string the browser stores)
  * DELETE ?key=…        → remove
@@ -8,7 +10,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { gateUser } from "@/lib/siteGate";
 import { effectivePermissions, isAdminRole } from "@/lib/permissions";
-import { isSyncedManualKey, MAX_MANUAL_KEYS_PER_USER, MAX_MANUAL_VALUE_BYTES } from "@/lib/manualContent";
+import { isSyncedManualKey, isWritablePreferenceKey, MAX_MANUAL_KEYS_PER_USER, MAX_MANUAL_VALUE_BYTES } from "@/lib/manualContent";
 import type { Session } from "next-auth";
 
 function canWrite(session: Session | null) {
@@ -36,6 +38,7 @@ export async function PUT(req: Request) {
   const key = body?.key;
   const value = body?.value;
   if (!isSyncedManualKey(key)) return NextResponse.json({ error: "Unknown manual key." }, { status: 400 });
+  if (!isWritablePreferenceKey(key)) return NextResponse.json({ error: "Manuals are saved through /api/manuals now." }, { status: 410 });
   if (typeof value !== "string") return NextResponse.json({ error: "value must be a string." }, { status: 400 });
   if (value.length > MAX_MANUAL_VALUE_BYTES) return NextResponse.json({ error: "Manual data is too large." }, { status: 413 });
   try {

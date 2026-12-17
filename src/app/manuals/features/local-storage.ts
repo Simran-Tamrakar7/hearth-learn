@@ -1,47 +1,71 @@
 /* ============================================================================
- * HEADING: SHARED — manual storage (user manuals, edits, hidden manuals)
+ * HEADING: SHARED — manual storage (browser cache of the database)
  * Used by: /manuals, /manuals/[slug], /dashboard, categorization.tsx.
  *
- * How saving works:
- *   1. Every read/write goes through readManualData / writeManualData.
- *   2. Those use localStorage scoped to the signed-in user (`<key>::<userId>`),
- *      so pages can read synchronously and two people on one browser never mix.
- *   3. Each write is also sent to /api/manuals/content (ManualContent table),
- *      and syncManualContent() pulls the account copy on sign-in. That is what
- *      makes manuals survive refresh, another device or a cleared browser.
- * Keys that are synced: src/lib/manualContent.ts
+ * Where manuals live:
+ *   - The database (Manual table, /api/manuals) is the source of truth.
+ *       SHARED  = official manuals (built-in + admin-published), read by everyone.
+ *       PRIVATE = a learner's own manuals, only they (and the admin) see them.
+ *     Who may change what: src/lib/manualAccess.ts (checked again on the server).
+ *   - This file keeps a per-user browser copy (`hearth_manuals_db_v2::<userId>`)
+ *     so pages can read synchronously. It is refreshed from the server on sign-in
+ *     and replaced by the server copy whenever a save is rejected (409 = someone
+ *     saved a newer version), so old browser data never overwrites newer data.
+ *   - Saves are queued per manual, sent after 600 ms (and when the tab closes),
+ *     with the version they were based on. Failures show a toast and retry.
+ *   - Hidden manuals + the category list are per-user preferences saved through
+ *     /api/manuals/content (writeManualData).
+ *   - Manuals made by an older version only in this browser (`hearth_user_manuals_v1`)
+ *     are uploaded once as PRIVATE manuals, then removed locally.
  * ========================================================================== */
 
 import { isKeptBuiltinSlug, KEPT_BUILTIN_SLUGS } from "@/app/manuals/registry";
 import type { ManualChapter, ManualItem } from "@/app/manuals/types";
 import { useEffect, useState } from "react";
+import { showToast } from "@/components/ui/Toast";
 import { appUserId, isScopeReady, pinsStoreKey, progressStoreKey, readScopedRaw, removeScopedRaw, subscribeUserScope, writeScopedRaw } from "@/lib/userScope";
 import {
   HIDDEN_MANUALS_KEY as HIDDEN,
-    USER_MANUALS_KEY as STORE,
-  isSyncedManualKey,
+  USER_MANUALS_KEY as LEGACY_STORE,
+  isWritablePreferenceKey,
   manualEditsKey,
 } from "@/lib/manualContent";
 import { slugifyManualTitle } from "./addManual";
 
 const EVENT = "hearth_user_manuals_updated";
-/** Fired after the account copy has been loaded (pages re-read their saved edits). */
+/** Fired when manuals were (re)loaded from the server: pages re-read their saved edits. */
 export const MANUAL_SYNC_EVENT = "hearth_manual_content_synced";
 const CATEGORIES_EVENT = "hearth_manual_categories_updated";
+const CACHE = "hearth_manuals_db_v2";
+
+export type Visibility = "SHARED" | "PRIVATE";
+
+/** One manual as the server returned it (see ManualDto in src/lib/manualStore.ts). */
+export type ManualRecord = {
+  slug: string;
+  source: "BUILTIN" | "USER";
+  visibility: Visibility;
+  ownerId: string | null;
+  ownerName: string | null;
+  version: number;
+  updatedAt?: string;
+  access: { canEdit: boolean; canDelete: boolean; isOwner: boolean };
+  data: Record<string, unknown>;
+};
 
 // ---------------------------------------------------------------------------
-// Storage primitives: per-user localStorage + account sync
+// Preferences (hidden manuals, categories): per-user localStorage + account copy
 // ---------------------------------------------------------------------------
 
 export function readManualData(key: string): string | null {
   return readScopedRaw(key);
 }
 
-/** Save (or with `null`, delete) a manual storage key locally and on the account. */
+/** Save (or with `null`, delete) a preference key locally and on the account. */
 export function writeManualData(key: string, value: string | null) {
   if (value == null) removeScopedRaw(key);
   else writeScopedRaw(key, value);
-  queueServerSave(key, value);
+  queuePreferenceSave(key, value);
 }
 
 export function readManualJson<T>(key: string): T | null {
@@ -53,21 +77,17 @@ export function readManualJson<T>(key: string): T | null {
   }
 }
 
-const pending = new Map<string, string | null>();
-let flushTimer: ReturnType<typeof setTimeout> | undefined;
+const pendingPrefs = new Map<string, string | null>();
 
-function queueServerSave(key: string, value: string | null) {
-  if (typeof window === "undefined" || !isSyncedManualKey(key) || appUserId() === "anon") return;
-  pending.set(key, value);
-  clearTimeout(flushTimer);
-  flushTimer = setTimeout(() => void flushManualSaves(), 600);
+function queuePreferenceSave(key: string, value: string | null) {
+  if (typeof window === "undefined" || !isWritablePreferenceKey(key) || appUserId() === "anon") return;
+  pendingPrefs.set(key, value);
+  scheduleFlush();
 }
 
-/** Send queued writes now. `keepalive` lets the last edit through when the tab closes. */
-export async function flushManualSaves(keepalive = false) {
-  clearTimeout(flushTimer);
-  const batch = [...pending.entries()];
-  pending.clear();
+async function flushPreferences(keepalive: boolean) {
+  const batch = [...pendingPrefs.entries()];
+  pendingPrefs.clear();
   await Promise.all(
     batch.map(([key, value]) =>
       (value == null
@@ -83,67 +103,315 @@ export async function flushManualSaves(keepalive = false) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Manuals: in-memory + browser cache of the database rows
+// ---------------------------------------------------------------------------
+
+let rows = new Map<string, ManualRecord>();
+let rowsFor: string | null = null;
+let canEditShared = false;
+let canCreatePrivate = false;
+
+function rowMap() {
+  const uid = appUserId();
+  if (rowsFor !== uid) {
+    rowsFor = uid;
+    rows = new Map();
+    if (typeof window !== "undefined") {
+      try {
+        const cached = JSON.parse(readScopedRaw(CACHE) || "[]") as ManualRecord[];
+        for (const r of Array.isArray(cached) ? cached : []) if (r?.slug) rows.set(r.slug, r);
+      } catch {
+        /* corrupt cache: the server copy replaces it on sign-in */
+      }
+    }
+  }
+  return rows;
+}
+
+function persistCache() {
+  if (typeof window === "undefined" || appUserId() === "anon") return;
+  writeScopedRaw(CACHE, JSON.stringify([...rowMap().values()]));
+}
+
+function changed(reloaded = false) {
+  persistCache();
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(EVENT));
+  if (reloaded) window.dispatchEvent(new Event(MANUAL_SYNC_EVENT));
+}
+
+const slugOf = (idOrSlug: string) => idOrSlug.replace(/^manual-/, "");
+
+/** Server row (or null) for a manual slug or id. */
+export function getManualRecord(idOrSlug: string): ManualRecord | null {
+  if (typeof window === "undefined") return null;
+  return rowMap().get(slugOf(idOrSlug)) ?? null;
+}
+
+/** May the signed-in user change this manual? (Built-in without saved edits: admin only.) */
+export function manualAccessFor(idOrSlug: string): ManualRecord["access"] & { visibility: Visibility; ownerName: string | null } {
+  const slug = slugOf(idOrSlug);
+  const row = getManualRecord(slug);
+  if (row) return { ...row.access, visibility: row.visibility, ownerName: row.ownerName };
+  const builtin = isKeptBuiltinSlug(slug);
+  return { canEdit: builtin && canEditShared, canDelete: false, isOwner: false, visibility: "SHARED", ownerName: null };
+}
+
+/** Admin: may publish / edit shared manuals. */
+export function canPublishShared() {
+  return canEditShared;
+}
+
+/** May create a private manual (needs the Create permission from the admin). */
+export function canCreatePrivateManual() {
+  return canCreatePrivate;
+}
+
+/** Re-render when manuals or their access change. */
+export function useManualAccess(idOrSlug: string) {
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeUserManuals(() => setTick((t) => t + 1)), []);
+  return { ...manualAccessFor(idOrSlug), ready: manualContentReady() };
+}
+
+// ---------------------------------------------------------------------------
+// Save queue (per manual, versioned)
+// ---------------------------------------------------------------------------
+
+const dirty = new Set<string>();
+const inFlight = new Set<string>();
+const pendingDeletes = new Set<string>();
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 0;
+
+function scheduleFlush(ms = 600) {
+  if (typeof window === "undefined") return;
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => void flushManualSaves(), ms);
+}
+
+function queueManualSave(slug: string) {
+  if (typeof window === "undefined" || appUserId() === "anon") return;
+  dirty.add(slug);
+  scheduleFlush();
+}
+
+/** True while there are changes not yet confirmed by the server. */
+export function hasUnsavedManualChanges() {
+  return dirty.size > 0 || inFlight.size > 0 || pendingDeletes.size > 0;
+}
+
+/** Send queued saves now. `keepalive` lets the last edit through when the tab closes. */
+export async function flushManualSaves(keepalive = false) {
+  clearTimeout(flushTimer);
+  await Promise.all([
+    flushPreferences(keepalive),
+    ...[...dirty].filter((s) => !inFlight.has(s)).map((s) => pushManual(s, keepalive)),
+  ]);
+}
+
+function saveFailed(title: string, description: string) {
+  showToast({ type: "error", title, description });
+}
+
+async function pushManual(slug: string, keepalive: boolean) {
+  const row = rowMap().get(slug);
+  dirty.delete(slug);
+  if (!row || !row.access.canEdit && !(row.source === "BUILTIN" && canEditShared)) return;
+  inFlight.add(slug);
+  const sentData = row.data;
+  try {
+    const res = await fetch(`/api/manuals/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      keepalive: keepalive && JSON.stringify(sentData).length < 60_000,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baseVersion: row.version, data: sentData }),
+    });
+    const body = (await res.json().catch(() => null)) as { manual?: ManualRecord | null; error?: string } | null;
+    if (res.ok && body?.manual) {
+      retryDelay = 0;
+      const current = rowMap().get(slug);
+      // Edited again while this save was in flight: keep the newer local data, take the new version.
+      rowMap().set(slug, current && current.data !== sentData ? { ...body.manual, data: current.data } : body.manual);
+      persistCache();
+      return;
+    }
+    if (res.status === 409) {
+      dirty.delete(slug);
+      if (body?.manual) rowMap().set(slug, body.manual);
+      else rowMap().delete(slug);
+      changed(true);
+      saveFailed("Not saved — newer version found", body?.error || "This manual was changed elsewhere. Reload the page to get the latest version, then redo your change.");
+      return;
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 400 || res.status === 413) {
+      dirty.delete(slug);
+      saveFailed("Not saved", body?.error || "You can't change this manual.");
+      void loadManuals(true);
+      return;
+    }
+    throw new Error(body?.error || `HTTP ${res.status}`);
+  } catch {
+    // Network / server error: keep the change and retry with back-off.
+    dirty.add(slug);
+    retryDelay = Math.min(retryDelay ? retryDelay * 2 : 3000, 60_000);
+    if (retryDelay === 3000) saveFailed("Couldn't save yet", "Your change is kept in this browser and will be retried automatically.");
+    scheduleFlush(retryDelay);
+  } finally {
+    inFlight.delete(slug);
+    if (dirty.has(slug) && retryDelay === 0) scheduleFlush();
+  }
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => void flushManualSaves(true));
+  window.addEventListener("online", () => void flushManualSaves());
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty.size || inFlight.size) e.preventDefault();
+  });
 }
 
-/** Synced keys present in this browser for the current user (scoped, or legacy unscoped). */
-function localManualKeys(): string[] {
-  const uid = appUserId();
-  const keys = new Set<string>();
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k) continue;
-    const [base, owner] = k.split("::");
-    if (owner !== undefined && owner !== uid) continue;
-    if (isSyncedManualKey(base)) keys.add(base);
-  }
-  return [...keys];
-}
+// ---------------------------------------------------------------------------
+// Loading from the server (sign-in) + one-time upload of old browser-only data
+// ---------------------------------------------------------------------------
 
-let syncedFor: string | null = null;
-let syncInFlight: Promise<void> | null = null;
+let loadedFor: string | null = null;
+let loadInFlight: Promise<void> | null = null;
 
-/** True once this user's manual data can be trusted (account copy loaded, or signed out). */
+/** True once this user's manuals were loaded from the server (or signed out). */
 export function manualContentReady() {
-  return isScopeReady() && (appUserId() === "anon" || syncedFor === appUserId());
+  return isScopeReady() && (appUserId() === "anon" || loadedFor === appUserId());
+}
+
+/** Fetch the user's manuals (shared + own private). Unsaved local edits are kept on top. */
+export function loadManuals(force = false): Promise<void> {
+  const uid = appUserId();
+  if (typeof window === "undefined" || uid === "anon") return Promise.resolve();
+  if (!force && loadedFor === uid) return Promise.resolve();
+  if (loadInFlight) return loadInFlight;
+  loadInFlight = (async () => {
+    try {
+      const res = await fetch("/api/manuals?scope=all", { cache: "no-store" }); // scope=all only counts for the admin
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { manuals: ManualRecord[]; canEditShared?: boolean; canCreatePrivate?: boolean };
+      if (appUserId() !== uid) return;
+      canEditShared = Boolean(body.canEditShared);
+      canCreatePrivate = Boolean(body.canCreatePrivate);
+      const next = new Map<string, ManualRecord>();
+      for (const r of body.manuals || []) {
+        const local = rowMap().get(r.slug);
+        // A change still waiting to be sent stays on top of the server copy (same version only).
+        next.set(r.slug, local && dirty.has(r.slug) && local.version === r.version ? { ...r, data: local.data } : r);
+      }
+      rows = next;
+      rowsFor = uid;
+      if (!force) await uploadLegacyBrowserManuals();
+    } catch {
+      if (!force) saveFailed("Working offline", "Showing the manuals saved in this browser. Changes will be saved when the connection is back.");
+    } finally {
+      if (appUserId() === uid) loadedFor = uid;
+      loadInFlight = null;
+      purgeRemovedManualCatalog();
+      changed(true);
+    }
+  })();
+  return loadInFlight;
+}
+
+function legacyEdits(manualId: string): Record<string, unknown> | null {
+  for (const raw of [readScopedRaw(manualEditsKey(manualId))]) {
+    try {
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
 }
 
 /**
- * Load the account copy into this browser (account wins), then upload anything
- * that only exists locally — first sign-in after this change, or after the
- * server database was reset. Called from Providers after sign-in.
+ * Manuals created before manuals were stored in the database and that only exist
+ * in this browser: upload them once as PRIVATE (owner = you, set by the server).
+ * Local copies are removed only after the server confirmed. Built-in edits are
+ * uploaded only for the admin and only when no official edits exist yet.
  */
-export function syncManualContent(): Promise<void> {
-  const uid = appUserId();
-  if (typeof window === "undefined" || uid === "anon" || syncedFor === uid) return Promise.resolve();
-  if (syncInFlight) return syncInFlight;
-  syncInFlight = (async () => {
+async function uploadLegacyBrowserManuals() {
+  let legacy: ManualItem[] = [];
+  try {
+    const parsed = JSON.parse(readScopedRaw(LEGACY_STORE) || "[]");
+    legacy = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    legacy = [];
+  }
+  const left: ManualItem[] = [];
+  for (const m of legacy) {
+    if (!m?.slug || !m.title) continue;
+    const edits = legacyEdits(m.id || `manual-${m.slug}`);
+    const data = { ...m, chapters: Array.isArray(m.chapters) ? m.chapters : [], ...(edits ? { customData: edits } : {}) };
     try {
-      const res = await fetch("/api/manuals/content", { cache: "no-store" });
-      if (res.ok) {
-        const { items } = (await res.json()) as { items: Record<string, string> };
-        for (const [key, value] of Object.entries(items || {})) {
-          if (isSyncedManualKey(key) && typeof value === "string") writeScopedRaw(key, value);
-        }
-        for (const key of localManualKeys()) {
-          if (items && key in items) continue;
-          const value = readScopedRaw(key);
-          if (value != null) queueServerSave(key, value);
-        }
-      }
+      const res = await fetch("/api/manuals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ legacy: true, visibility: "PRIVATE", slug: m.slug, data }),
+      });
+      const body = (await res.json().catch(() => null)) as { manual?: ManualRecord } | null;
+      if (!res.ok || !body?.manual) throw new Error();
+      rowMap().set(body.manual.slug, body.manual);
+      removeScopedRaw(manualEditsKey(m.id || `manual-${m.slug}`));
     } catch {
-      /* offline: keep working from the browser copy */
-    } finally {
-      if (appUserId() === uid) syncedFor = uid;
-      syncInFlight = null;
-      purgeRemovedManualCatalog();
-      window.dispatchEvent(new Event(EVENT));
-      window.dispatchEvent(new Event(CATEGORIES_EVENT));
-      window.dispatchEvent(new Event(MANUAL_SYNC_EVENT));
+      left.push(m); // keep it locally; try again next sign-in
     }
-  })();
-  return syncInFlight;
+  }
+  if (legacy.length) {
+    if (left.length) writeScopedRaw(LEGACY_STORE, JSON.stringify(left));
+    else removeScopedRaw(LEGACY_STORE);
+    if (left.length) saveFailed("Some manuals are only in this browser", `${left.length} manual(s) could not be saved to your account yet (you may need the Create permission). They are kept here.`);
+  }
+  if (canEditShared) {
+    for (const slug of KEPT_BUILTIN_SLUGS) {
+      const edits = legacyEdits(`manual-${slug}`);
+      if (!edits || rowMap().has(slug)) continue;
+      const res = await fetch(`/api/manuals/${slug}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseVersion: 0, data: edits }),
+      }).catch(() => null);
+      const body = res?.ok ? ((await res.json().catch(() => null)) as { manual?: ManualRecord } | null) : null;
+      if (body?.manual) {
+        rowMap().set(slug, body.manual);
+        removeScopedRaw(manualEditsKey(`manual-${slug}`));
+      }
+    }
+  }
+}
+
+/**
+ * Sign-in: load preferences (account wins, local-only ones are uploaded), then
+ * the manuals. Called from Providers.
+ */
+export async function syncManualContent(): Promise<void> {
+  const uid = appUserId();
+  if (typeof window === "undefined" || uid === "anon" || loadedFor === uid) return;
+  try {
+    const res = await fetch("/api/manuals/content", { cache: "no-store" });
+    if (res.ok) {
+      const { items } = (await res.json()) as { items: Record<string, string> };
+      for (const [key, value] of Object.entries(items || {})) {
+        if (isWritablePreferenceKey(key) && typeof value === "string") writeScopedRaw(key, value);
+      }
+      for (const key of [HIDDEN, "hearth_manual_categories"]) {
+        if (items && key in items) continue;
+        const value = readScopedRaw(key);
+        if (value != null) queuePreferenceSave(key, value);
+      }
+    }
+  } catch {
+    /* offline: keep the browser copy */
+  }
+  window.dispatchEvent(new Event(CATEGORIES_EVENT));
+  await loadManuals();
 }
 
 /** Re-render counter for pages that read saved manual edits in an effect. */
@@ -340,19 +608,29 @@ export function notesToManual(raw: string, forcedTitle?: string): ManualItem {
   };
 }
 
-export function getUserManuals(): ManualItem[] {
-  if (typeof window === "undefined") return [];
-  const parsed = readManualJson<ManualItem[]>(STORE);
-  return Array.isArray(parsed) ? parsed : [];
+function toManualItem(row: ManualRecord): ManualItem {
+  const d = row.data as Partial<ManualItem>;
+  const chapters = Array.isArray(d.chapters) ? d.chapters : [];
+  return {
+    ...(d as ManualItem),
+    id: `manual-${row.slug}`,
+    slug: row.slug,
+    title: d.title || "Untitled manual",
+    tags: Array.isArray(d.tags) ? d.tags : [],
+    chapters,
+    chapterCount: chapters.length,
+  };
 }
 
-function writeUserManuals(items: ManualItem[]) {
-  writeManualData(STORE, JSON.stringify(items));
-  window.dispatchEvent(new Event(EVENT));
+/** Manuals created in the app that this user can see (shared + own private; admin: also others' private). */
+export function getUserManuals(): ManualItem[] {
+  if (typeof window === "undefined") return [];
+  return [...rowMap().values()].filter((r) => r.source === "USER").map(toManualItem);
 }
 
 export function getUserManual(slug: string): ManualItem | undefined {
-  return getUserManuals().find((m) => m.slug === slug || m.id === slug || m.id === `manual-${slug}`);
+  const row = getManualRecord(slug);
+  return row && row.source === "USER" ? toManualItem(row) : undefined;
 }
 
 export function emptyManual(
@@ -394,21 +672,48 @@ export function emptyManual(
   };
 }
 
-/** Saved edits for one manual (title, tags, cover, chapters …) or null. */
+/** Saved edits for one manual (title, tags, cover, chapters …) or null.
+ *  Built-in: the official edits row. App-made manual: its `customData`. */
 export function readManualEdits(manualId: string): Record<string, unknown> | null {
-  const parsed = readManualJson<Record<string, unknown>>(manualEditsKey(manualId));
-  return parsed && typeof parsed === "object" ? parsed : null;
+  const row = getManualRecord(manualId);
+  if (!row) return null;
+  if (row.source === "BUILTIN") return row.data;
+  const custom = row.data.customData;
+  return custom && typeof custom === "object" ? (custom as Record<string, unknown>) : null;
 }
 
+/** Save edits. Ignored (no change anywhere) when the user may not edit this manual. */
 export function writeManualEdits(manualId: string, data: Record<string, unknown> | null) {
-  writeManualData(manualEditsKey(manualId), data ? JSON.stringify(data) : null);
+  if (typeof window === "undefined") return;
+  const slug = slugOf(manualId);
+  const row = getManualRecord(slug);
+  if (!manualAccessFor(slug).canEdit) return;
+  if (isKeptBuiltinSlug(slug)) {
+    if (data == null) {
+      if (!row) return;
+      rowMap().delete(slug);
+      changed();
+      void deleteOnServer(slug, row);
+      return;
+    }
+    rowMap().set(slug, row ? { ...row, data } : { slug, source: "BUILTIN", visibility: "SHARED", ownerId: null, ownerName: null, version: 0, access: { canEdit: true, canDelete: false, isOwner: false }, data });
+  } else {
+    if (!row) return;
+    const next = { ...row.data };
+    if (data == null) delete next.customData;
+    else next.customData = data;
+    rowMap().set(slug, { ...row, data: next });
+  }
+  persistCache();
+  queueManualSave(slug);
 }
 
-/** Every manual id that has saved edits for this user. */
+/** Every manual id with saved edits this user can change. */
 export function manualIdsWithEdits(): string[] {
   if (typeof window === "undefined") return [];
-  const prefix = manualEditsKey("");
-  return localManualKeys().filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+  return [...rowMap().values()]
+    .filter((r) => r.access.canEdit && (r.source === "BUILTIN" || r.data.customData))
+    .map((r) => `manual-${r.slug}`);
 }
 
 /** Overlay category/tags/title from the reader’s custom-data blob onto a catalog row. */
@@ -466,23 +771,14 @@ function unpinSlug(slug: string) {
   }
 }
 
-/** Manual id inside a storage key, e.g. "hearth_manual_level_filter_manual-cypress" → "manual-cypress". */
-function manualIdInKey(key: string): string | null {
-  return key.match(/manual-[a-z0-9-]+/)?.[0] ?? null;
-}
-
 /**
- * Tidy-up run on /manuals and after sync: forget data that belongs to manuals
- * which no longer exist (removed builtins). User manuals, their edits,
- * categories and non-manual pins are never touched.
+ * Tidy-up run on /manuals and after loading: unpin manuals that no longer exist
+ * and un-hide built-ins. Never deletes manual content (old browser-only keys are
+ * left for the one-time upload).
  */
 export function purgeRemovedManualCatalog() {
   if (typeof window === "undefined" || !manualContentReady()) return;
-  const validIds = new Set([
-    ...KEPT_BUILTIN_SLUGS.map((s) => `manual-${s}`),
-    ...getUserManuals().map((m) => m.id),
-  ]);
-  const validSlugs = new Set([...KEPT_BUILTIN_SLUGS, ...getUserManuals().map((m) => m.slug)] as string[]);
+  const validSlugs = new Set([...KEPT_BUILTIN_SLUGS, ...rowMap().keys()] as string[]);
 
   // Kept builtins always belong on /manuals ("Delete manual" used to hide them forever).
   const hidden = [...hiddenManualSlugs()];
@@ -504,24 +800,6 @@ export function purgeRemovedManualCatalog() {
   } catch {
     /* best-effort */
   }
-
-  const uid = appUserId();
-  const stale: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (!k?.startsWith("hearth_manual_")) continue;
-    const [base, owner] = k.split("::");
-    if (owner !== undefined && owner !== uid) continue;
-    const id = manualIdInKey(base);
-    if (id && !validIds.has(id)) stale.push(base);
-  }
-  for (const base of stale) {
-    if (isSyncedManualKey(base)) writeManualData(base, null);
-    else {
-      removeScopedRaw(base);
-      localStorage.removeItem(base);
-    }
-  }
 }
 
 export function hideManual(slug: string): boolean {
@@ -533,38 +811,83 @@ export function hideManual(slug: string): boolean {
   return true;
 }
 
-/** User manuals are deleted. Builtin manuals are hidden from this user's catalog. */
+/** Manuals you may delete are deleted; others are only hidden from your catalog. */
 export function removeCatalogManual(slug: string): "deleted" | "hidden" | false {
-  if (getUserManual(slug)) return deleteUserManual(slug) ? "deleted" : false;
+  const row = getManualRecord(slug);
+  if (row && row.source === "USER" && row.access.canDelete) return deleteUserManual(slug) ? "deleted" : false;
   return hideManual(slug) ? "hidden" : false;
 }
 
-/** Delete a user manual with its edits, reading progress and pins. */
+async function deleteOnServer(slug: string, previous: ManualRecord) {
+  pendingDeletes.add(slug);
+  try {
+    const res = await fetch(`/api/manuals/${encodeURIComponent(slug)}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error || `HTTP ${res.status}`);
+    }
+  } catch (error) {
+    rowMap().set(slug, previous); // put it back: the server still has it
+    changed(true);
+    saveFailed("Not deleted", error instanceof Error ? error.message : "Please try again.");
+  } finally {
+    pendingDeletes.delete(slug);
+  }
+}
+
+/** Delete an app-made manual (database row), plus this browser's progress and pins for it. */
 export function deleteUserManual(slug: string): boolean {
   if (typeof window === "undefined") return false;
-  const found = getUserManual(slug);
-  if (!found) return false;
-  writeManualEdits(found.id, null);
-  removeScopedRaw(progressStoreKey(found.id));
-  unpinSlug(found.slug);
-  writeUserManuals(getUserManuals().filter((m) => m.slug !== found.slug));
+  const row = getManualRecord(slug);
+  if (!row || row.source !== "USER" || !row.access.canDelete) return false;
+  rowMap().delete(row.slug);
+  dirty.delete(row.slug);
+  removeScopedRaw(progressStoreKey(`manual-${row.slug}`));
+  unpinSlug(row.slug);
+  changed();
+  void deleteOnServer(row.slug, row);
   return true;
 }
 
+/** Change every app-made manual you may edit (e.g. renaming a category). */
 export function mapUserManuals(fn: (m: ManualItem) => ManualItem) {
   if (typeof window === "undefined") return;
-  writeUserManuals(getUserManuals().map(fn));
+  for (const row of [...rowMap().values()]) {
+    if (row.source !== "USER" || !row.access.canEdit) continue;
+    const before = toManualItem(row);
+    const after = fn(before);
+    if (after === before) continue;
+    saveUserManual(after);
+  }
 }
 
-/** Create or update a user manual (matched by slug; position in the list is kept). */
+/** Update an app-made manual you may edit (matched by slug). Creating uses createManual. */
 export function saveUserManual(manual: ManualItem): ManualItem {
-  const all = getUserManuals();
+  const row = getManualRecord(manual.slug);
   const next = { ...manual, id: `manual-${manual.slug}`, chapterCount: manual.chapters.length };
-  const at = all.findIndex((m) => m.slug === manual.slug);
-  if (at >= 0) all[at] = next;
-  else all.unshift(next);
-  writeUserManuals(all);
+  if (!row || row.source !== "USER" || !row.access.canEdit) return next;
+  const { customData } = row.data;
+  rowMap().set(row.slug, { ...row, data: { ...next, ...(customData !== undefined && (next as Record<string, unknown>).customData === undefined ? { customData } : {}) } });
+  changed();
+  queueManualSave(row.slug);
   return next;
+}
+
+/**
+ * Create a manual in the database. The server sets the owner (you) and checks
+ * the visibility: SHARED is admin-only. The slug may change if it is taken.
+ */
+export async function createManual(manual: ManualItem, visibility: Visibility): Promise<ManualItem> {
+  const res = await fetch("/api/manuals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ visibility, slug: manual.slug, data: manual }),
+  });
+  const body = (await res.json().catch(() => null)) as { manual?: ManualRecord; error?: string } | null;
+  if (!res.ok || !body?.manual) throw new Error(body?.error || "The manual could not be saved. Please try again.");
+  rowMap().set(body.manual.slug, body.manual);
+  changed();
+  return toManualItem(body.manual);
 }
 
 export function subscribeUserManuals(onChange: (items: ManualItem[]) => void) {

@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { MANUALS_DATA, findHearthManual, chapterCustomSummary, type ManualItem, type ManualChapter, type BlockType } from "@/app/manuals/types";
 import { AllowedBlockTypesEditor } from "@/app/manuals/features/blocks/BlockEditor";
 import { isBlockType } from "@/app/manuals/features/blocks/types";
-import { getUserManual, saveUserManual, removeCatalogManual, readManualEdits, writeManualEdits, manualContentReady, subscribeUserManuals, useManualContentVersion } from "@/app/manuals/features/local-storage";
+import { getUserManual, saveUserManual, removeCatalogManual, readManualEdits, writeManualEdits, manualContentReady, subscribeUserManuals, useManualContentVersion, useManualAccess } from "@/app/manuals/features/local-storage";
 import { isTestingTypesSlug } from "@/app/manuals/types/testing-types/TestingTypesManual";
 import { PLAYWRIGHT_ROADMAP_PHASES, downloadRoadmapSVG } from "@/app/manuals/types/playwright/roadmapData";
 import { parseLeadingChapterNo, stripLeadingNumber } from "@/app/manuals/registry";
@@ -161,10 +161,23 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const perms = usePermissions();
+  const basePerms = usePermissions();
   const userId = useAppUserId();
 
   const slug = params?.slug as string;
+  // Chapters follow their manual: editing needs both the user's permission flags
+  // and edit rights on THIS manual (official = admin, private = owner) — src/lib/manualAccess.ts.
+  const manualAccess = useManualAccess(slug);
+  const mayEdit = manualAccess.canEdit;
+  const perms = {
+    ...basePerms,
+    canCreate: basePerms.canCreate && mayEdit,
+    canEdit: basePerms.canEdit && mayEdit,
+    canDelete: basePerms.canDelete && mayEdit,
+    canMerge: basePerms.canMerge && mayEdit,
+    canReorder: basePerms.canReorder && mayEdit,
+    canStructure: basePerms.canStructure && mayEdit,
+  };
   const initialManual = seeded;
 
   // State for editable manual details
@@ -1646,6 +1659,15 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
               </>
             ) : (
               <>
+                <span
+                  className={`inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                    manualAccess.visibility === "SHARED" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-700"
+                  }`}
+                  title={manualAccess.visibility === "SHARED" ? "Official manual — visible to everyone" : "Private — only the owner and the admin can see it"}
+                >
+                  {manualAccess.visibility === "SHARED" ? "Official" : manualAccess.isOwner ? "Private · yours" : `Private · ${manualAccess.ownerName || "another user"}`}
+                  {!mayEdit ? " · read-only" : ""}
+                </span>
                 <h1 className="font-serif-display text-xl sm:text-2xl lg:text-3xl font-bold text-[#1C2A26] leading-tight">
                   {manualTitle}
                 </h1>
@@ -1795,7 +1817,7 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
                       >
                         Done
                       </button>
-                      {perms.canDelete && !(KEPT_BUILTIN_SLUGS as readonly string[]).includes(slug) ? (
+                      {basePerms.canDelete && manualAccess.canDelete && !(KEPT_BUILTIN_SLUGS as readonly string[]).includes(slug) ? (
                         <button
                           type="button"
                           onClick={() => {

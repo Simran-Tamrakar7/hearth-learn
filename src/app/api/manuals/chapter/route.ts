@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { KEPT_BUILTIN_SLUGS } from "@/app/manuals/registry";
 import type { ChapterRecord } from "@/app/manuals/types";
-import { requirePermission } from "@/lib/roles";
+import { requireAdmin } from "@/lib/roles";
 
 const manualsRoot = path.join(process.cwd(), "src/app/manuals");
 
@@ -14,12 +14,10 @@ function chapterToTsSource(chapter: ChapterRecord): string {
 
 /** Write a single part-N/chapter-M.ts — never touches siblings or toc.ts */
 export async function POST(req: Request) {
-  const gate = await requirePermission("canEdit");
+  // Official (shared) manuals are changed by the admin only — see src/lib/manualAccess.ts.
+  const gate = await requireAdmin();
   if (!gate.ok) {
-    return NextResponse.json(
-      { error: gate.status === 401 ? "Sign in required." : "You do not have permission to edit chapters." },
-      { status: gate.status }
-    );
+    return NextResponse.json({ error: "Only the admin can change official manual files." }, { status: gate.session?.user ? 403 : 401 });
   }
 
   let body: { slug?: string; sourceFile?: string; chapter?: ChapterRecord };

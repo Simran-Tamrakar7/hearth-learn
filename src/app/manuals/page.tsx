@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { MANUALS_DATA, findHearthManual, type ManualItem } from "@/app/manuals/types";
 import { activeManualSlugs, genres, genreCategoryLabel } from "@/app/manuals/registry";
-import { Compass, Search, BookOpen, ArrowRight, Pin, ExternalLink, Code2 } from "lucide-react";
+import { Compass, Search, BookOpen, ArrowRight, Pin, ExternalLink, Code2, Library, Lock, Users } from "lucide-react";
 import {
   PinButton,
   subscribePinnedItems,
@@ -18,7 +18,7 @@ import {
   PinnedItemMetadata,
   manualPinId,
 } from "@/components/ui/PinButton";
-import { applyManualOverlay, getUserManual, hiddenManualSlugs, purgeRemovedManualCatalog, removeCatalogManual, subscribeUserManuals } from "@/app/manuals/features/local-storage";
+import { applyManualOverlay, canCreatePrivateManual, canPublishShared, getUserManual, hiddenManualSlugs, manualAccessFor, manualContentReady, purgeRemovedManualCatalog, removeCatalogManual, subscribeUserManuals } from "@/app/manuals/features/local-storage";
 import { subscribeCategories } from "@/app/manuals/features/categorization";
 import { AddManualControl, ManualCard, RecentlyViewed } from "@/app/manuals/features/catalog";
 import { usePermissions } from "@/lib/useAuthz";
@@ -71,11 +71,15 @@ export default function ManualsCatalogPage() {
   const [hiddenSlugs, setHiddenSlugs] = useState<Set<string>>(new Set());
   const [categories, setCategories] = useState<string[]>([]);
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
+  /** library = shared/official manuals · mine = my private manuals · others = learners' private manuals (admin). */
+  const [shelf, setShelf] = useState<"library" | "mine" | "others">("library");
+  const [, setAccessTick] = useState(0);
 
   useEffect(() => {
     purgeRemovedManualCatalog();
     return subscribeUserManuals((items) => {
       setUserManuals(items);
+      setAccessTick((t) => t + 1); // create/publish rights arrive with the manual list
       setHiddenSlugs(hiddenManualSlugs());
     });
   }, []);
@@ -94,10 +98,32 @@ export default function ManualsCatalogPage() {
     () => MANUALS_DATA.filter((m) => activeManualSlugs().has(m.slug) && !hiddenSlugs.has(m.slug)),
     [hiddenSlugs]
   );
-  const catalogSource = useMemo(
+  const allManuals = useMemo(
     () => [...userManuals, ...builtinCatalog].map(applyManualOverlay),
     [userManuals, builtinCatalog]
   );
+  // Which shelf a manual belongs on (built-ins are always shared/official).
+  const shelfOf = (slug: string) => {
+    const a = manualAccessFor(slug);
+    if (a.visibility === "SHARED") return "library" as const;
+    return a.isOwner ? ("mine" as const) : ("others" as const);
+  };
+  const shelfCounts = useMemo(() => {
+    const counts = { library: 0, mine: 0, others: 0 };
+    for (const m of allManuals) counts[shelfOf(m.slug)]++;
+    return counts;
+  }, [allManuals]);
+  const catalogSource = useMemo(
+    () => allManuals.filter((m) => shelfOf(m.slug) === shelf),
+    [allManuals, shelf]
+  );
+  const isAdminView = canPublishShared();
+  const shelves = [
+    { id: "library" as const, label: "Learning Library", hint: "Official manuals for everyone", Icon: Library },
+    { id: "mine" as const, label: "My Manuals", hint: "Private — only you (and the admin) can see these", Icon: Lock },
+    ...(isAdminView ? [{ id: "others" as const, label: "Learners' manuals", hint: "Private manuals of other users (admin view)", Icon: Users }] : []),
+  ];
+  const canAddHere = shelf === "library" ? isAdminView : shelf === "mine" ? canCreatePrivateManual() || isAdminView : false;
 
   // Chapters per level for each manual (explicit level or derived from TOC position — features/levels.ts).
   const levelCountsBySlug = useMemo(
@@ -287,7 +313,9 @@ export default function ManualsCatalogPage() {
                 Pathwise paths, grouped by craft — open a category, then work it chapter by chapter.
               </p>
             </div>
-            {perms.canCreate ? <AddManualControl existing={catalogSource} /> : null}
+            {perms.canCreate && canAddHere ? (
+              <AddManualControl existing={allManuals} visibility={shelf === "library" ? "SHARED" : "PRIVATE"} />
+            ) : null}
           </div>
 
           <div className="pt-1 sm:max-w-md">
@@ -302,6 +330,36 @@ export default function ManualsCatalogPage() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Manual shelves">
+            {shelves.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={shelf === id}
+                onClick={() => setShelf(id)}
+                className={`inline-flex items-center gap-2 px-4 h-10 rounded-2xl text-xs sm:text-sm font-bold transition-all ${
+                  shelf === id
+                    ? "bg-[#1C2A26] text-[#FAF7F2] shadow-xs"
+                    : "bg-white border border-[#E7E0D3] text-[#52635E] hover:text-[#1C2A26]"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+                <span className={`text-[10px] px-1.5 rounded-full ${shelf === id ? "bg-white/15" : "bg-[#FAF7F2]"}`}>{shelfCounts[id]}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-[#52635E]">
+            {shelves.find((s) => s.id === shelf)?.hint}
+            {shelf === "library" && !isAdminView ? " · read-only" : ""}
+            {shelf === "mine" && !canCreatePrivateManual() && !isAdminView && manualContentReady()
+              ? " · ask the admin for the Create permission to make your own manuals"
+              : ""}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E0D3] pb-3 overflow-x-auto" role="tablist" aria-label="Categories">
@@ -355,7 +413,13 @@ export default function ManualsCatalogPage() {
         ) : null}
 
         {sections.length === 0 && pinnedManuals.length === 0 ? (
-          <p className="text-[#52635E]">Nothing matches — try another word.</p>
+          <p className="text-[#52635E]">
+            {totalCount === 0 && shelf === "mine"
+              ? "You have no private manuals yet."
+              : totalCount === 0
+                ? "No manuals here yet."
+                : "Nothing matches — try another word."}
+          </p>
         ) : (
           sections.map((g) => (
             <section key={g.id} className="space-y-3.5">
@@ -371,8 +435,10 @@ export default function ManualsCatalogPage() {
                     pinned={pinnedIds.has(manualPinId(manual.slug))}
                     level={levelFilter === "all" ? undefined : levelFilter}
                     levelCount={levelFilter === "all" ? undefined : levelCountsBySlug.get(manual.slug)?.[levelFilter]}
-                    canEdit={perms.canEdit}
-                    canDelete={perms.canDelete}
+                    canEdit={perms.canEdit && manualAccessFor(manual.slug).canEdit}
+                    canDelete={perms.canDelete && manualAccessFor(manual.slug).canDelete}
+                    visibility={manualAccessFor(manual.slug).visibility}
+                    ownerName={shelf === "others" ? manualAccessFor(manual.slug).ownerName : null}
                     onTagClick={setSelectedTag}
                     onDelete={() => {
                       const kind = removeCatalogManual(manual.slug);
