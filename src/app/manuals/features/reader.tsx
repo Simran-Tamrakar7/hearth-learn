@@ -25,6 +25,7 @@ import { JMETER_TOC_VERSION } from "@/app/manuals/types/jmeter/toc";
 import { SQL_QA_TOC_VERSION } from "@/app/manuals/types/sql-qa/toc";
 import { isTestingTypesSlug } from "@/app/manuals/types/testing-types/TestingTypesManual";
 import { parseBlockLayout } from "@/app/manuals/features/blocks/blockLayout";
+import { normalizeLevel } from "@/app/manuals/features/levels";
 
 export {
   TESTING_TYPES_TOC,
@@ -248,6 +249,7 @@ function chapterToHearth(ch: Record<string, unknown>, order: number): ManualChap
     title: stripLeadingNumber(String(ch.title || `Chapter ${order}`)),
     subtitle: ch.phase ? String(ch.phase) : undefined,
     estimatedMinutes: Number(ch.minutes) || 20,
+    level: normalizeLevel(ch.level),
     contentMarkdown: parts.join("\n\n"),
     customSummary: ch.customSummary ? String(ch.customSummary) : undefined,
     summaryMarkdown: learn.length
@@ -445,6 +447,7 @@ function mergeSavedChapter(catalog: ManualChapter, saved: ManualChapter): Manual
     ...catalog,
     title: saved.title?.trim() || catalog.title,
     estimatedMinutes: saved.estimatedMinutes ?? catalog.estimatedMinutes,
+    level: normalizeLevel(saved.level) ?? catalog.level,
     overviewText: saved.overviewText?.trim() || catalog.overviewText,
     why: saved.why?.trim() || catalog.why,
     when: saved.when?.trim() || catalog.when,

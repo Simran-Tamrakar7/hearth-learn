@@ -3,45 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Highlighter, X } from "lucide-react";
 
-export const HL_COLORS = {
-  yellow: "#FEF08A",
-  green: "#BBF7D0",
-  pink: "#FBCFE8",
-  blue: "#BFDBFE",
-} as const;
-
-export type HighlightColor = keyof typeof HL_COLORS;
-export type HighlightField = "full" | "summary" | "activities" | "aiSummary";
-export type HighlightTabType = "fullContent" | "summary" | "activities" | "aiSummary";
-
-export type ChapterHighlight = {
-  id: string;
-  text: string;
-  color: HighlightColor;
-  field: HighlightField;
-  chapterId: string;
-  start?: number;
-  reviewLater?: boolean;
-  reviewAt?: string | null;
-};
-
-export type HighlightStore = Record<string, ChapterHighlight[]>;
-
-export function isHighlightColor(value: string): value is HighlightColor {
-  return value in HL_COLORS;
-}
-
-export function fieldToTabType(field: HighlightField): HighlightTabType {
-  if (field === "summary") return "summary";
-  if (field === "activities" || field === "aiSummary") return "activities";
-  return "fullContent";
-}
-
-export function tabTypeToField(tab: string): HighlightField {
-  if (tab === "summary") return "summary";
-  if (tab === "activities" || tab === "aiSummary") return "activities";
-  return "full";
-}
+import { HL_COLORS, isHighlightColor, fieldToTabType, tabTypeToField } from "./highlightModel";
+import type { HighlightColor, HighlightField, HighlightTabType, ChapterHighlight, HighlightStore } from "./highlightModel";
+export { HL_COLORS, isHighlightColor, fieldToTabType, tabTypeToField };
+export type { HighlightColor, HighlightField, HighlightTabType, ChapterHighlight, HighlightStore };
 
 export function wrapHighlightHtml(text: string, highlights: ChapterHighlight[]): string {
   if (!text || highlights.length === 0) return text;

@@ -29,7 +29,8 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
-    pathname.includes(".")
+    // ponytail: only real static files skip auth — never /api paths that happen to contain a dot.
+    (!pathname.startsWith("/api/") && /\.[a-z0-9]{1,8}$/i.test(pathname))
   ) {
     return NextResponse.next();
   }
@@ -72,7 +73,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if ((pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) && token.role !== "ADMIN") {
+  const adminOnly =
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/api/admin") ||
+    pathname.startsWith("/api-docs") ||
+    pathname === "/api/openapi";
+  if (adminOnly && token.role !== "ADMIN") {
     if (isApi) return NextResponse.json({ error: "Admins only." }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard?unauthorized=1", request.url));
   }

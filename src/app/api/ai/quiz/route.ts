@@ -2,6 +2,8 @@
 
 import { NextResponse } from "next/server";
 import { chatCompletion, requireSessionUser } from "@/lib/openai";
+import { siteFeatureEnabled } from "@/lib/siteGate";
+import { effectivePermissions, isAdminRole } from "@/lib/permissions";
 
 function localQuiz(title: string, content: string) {
   const lines = content
@@ -49,6 +51,19 @@ export async function POST(req: Request) {
   const title = String(body.title || "this chapter");
   const content = String(body.content || "").trim().slice(0, 6000);
   if (!content) return NextResponse.json({ error: "Chapter content is required." }, { status: 400 });
+
+  // No AI permission or AI room off → offline practice quiz (reader keeps working).
+  const user = gate.session!.user;
+  const allowed =
+    effectivePermissions(user).canUseAI && (isAdminRole(user.role) || (await siteFeatureEnabled("aiCoach")));
+  if (!allowed) {
+    return NextResponse.json({
+      text: localQuiz(title, content),
+      usedAI: false,
+      fallback: true,
+      hint: "AI quizzes need the AI permission from the admin.",
+    });
+  }
 
   const result = await chatCompletion(
     "Write 5 multiple-choice questions (A–D) that test recall of THIS chapter only. After the questions, print ANSWERS with the correct letter and a one-line why. Plain text, no # headings.",

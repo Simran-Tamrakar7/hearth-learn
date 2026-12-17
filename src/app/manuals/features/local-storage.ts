@@ -212,9 +212,13 @@ export function getUserManual(slug: string): ManualItem | undefined {
   return getUserManuals().find((m) => m.slug === slug || m.id === slug || m.id === `manual-${slug}`);
 }
 
-export function emptyManual(title: string, opts?: { category?: string; tags?: string[]; coverImage?: string }): ManualItem {
+export function emptyManual(
+  title: string,
+  opts?: { category?: string; tags?: string[]; coverImage?: string; description?: string; slug?: string }
+): ManualItem {
   const t = title.trim() || "Untitled manual";
-  const slug = `user-${slugifyTitle(t)}`;
+  // opts.slug: caller-picked unique slug (AddManualControl); default keeps the historic `user-<title>` form.
+  const slug = opts?.slug || `user-${slugifyTitle(t)}`;
   const chapter: ManualChapter = {
     id: `ch-${slug}`,
     order: 1,
@@ -238,7 +242,7 @@ export function emptyManual(title: string, opts?: { category?: string; tags?: st
     title: t,
     category: opts?.category?.trim() || "Foundations",
     tags: (opts?.tags || []).map((x) => x.trim()).filter(Boolean),
-    description: "",
+    description: opts?.description?.trim() || "",
     chapterCount: 1,
     estimatedTime: "15 min",
     icon: "BookOpen",

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
-import { PERMISSION_KEYS, PERMISSION_LABELS, STATUS_ACTIVE, STATUS_PENDING, STATUS_REJECTED, type Permissions } from "@/lib/permissions";
+import { ASSIGNABLE_ROLES, PERMISSION_KEYS, PERMISSION_LABELS, ROLE_LABELS, STATUS_ACTIVE, STATUS_PENDING, STATUS_REJECTED, isAssignableRole, type Permissions } from "@/lib/permissions";
 import { usePermissions } from "@/lib/useAuthz";
 
 type UserRow = {
@@ -276,10 +276,31 @@ function UserDetail({
         ) : null}
       </div>
 
+      {user.protected || user.role === "ADMIN" ? null : (
+        <div>
+          <label htmlFor={`role-${user.id}`} className="text-xs font-semibold uppercase tracking-widest text-[#8A9B95]">
+            Role
+          </label>
+          <select
+            id={`role-${user.id}`}
+            className="mt-2 block w-full sm:w-80 h-10 px-3 text-sm bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl"
+            value={isAssignableRole(user.role) ? user.role : "USER"}
+            onChange={(e) => void onPatch({ id: user.id, role: e.target.value })}
+          >
+            {ASSIGNABLE_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-[#8A9B95]">Choosing a role resets permissions to that preset; fine-tune below.</p>
+        </div>
+      )}
+
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-widest text-[#8A9B95]">Permissions</h3>
         {user.protected || user.role === "ADMIN" ? (
-          <p className="mt-2 text-xs text-[#8A9B95]">Admin accounts cannot be downgraded.</p>
+          <p className="mt-2 text-xs text-[#8A9B95]">This is the only admin account. It has every permission and cannot be downgraded.</p>
         ) : (
           <div className="mt-2 flex flex-wrap gap-2">
             {PERMISSION_KEYS.map((key) => (

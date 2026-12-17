@@ -9,6 +9,8 @@ import {
   STATUS_REJECTED,
   isAdminRole,
   isProtectedAdminEmail,
+  isAssignableRole,
+  ROLE_PRESETS,
   parsePermissions,
   stringifyPermissions,
   type PermissionKey,
@@ -106,6 +108,7 @@ type PatchBody = {
   id?: string;
   ids?: string[];
   status?: string;
+  role?: string;
   permissions?: Partial<Record<PermissionKey, boolean>>;
 };
 
@@ -116,20 +119,30 @@ async function patchOne(id: string, body: PatchBody, actorId?: string) {
     if (body.status && body.status !== STATUS_ACTIVE) {
       return { error: "Admin accounts cannot be rejected or disabled.", id };
     }
-    if (body.permissions) {
-      return { error: "Admin accounts cannot be downgraded.", id };
+    if (body.permissions || body.role) {
+      return { error: "The admin account cannot be downgraded.", id };
     }
     return { user: serialize(target) };
   }
   if (target.id === actorId && body.status && body.status !== STATUS_ACTIVE) {
     return { error: "You cannot reject your own account.", id };
   }
-  const data: { status?: string; permissions?: string } = {};
+  if (body.role !== undefined && !isAssignableRole(body.role)) {
+    return { error: "Role must be USER, EDITOR or MANAGER. There is only one admin.", id };
+  }
+  const data: { status?: string; permissions?: string; role?: string } = {};
   if (body.status === STATUS_ACTIVE || body.status === STATUS_REJECTED || body.status === STATUS_PENDING) {
     data.status = body.status;
   }
+  if (isAssignableRole(body.role)) {
+    // Role = permission preset; explicit permissions in the same request are applied on top.
+    data.role = body.role;
+    data.permissions = stringifyPermissions(ROLE_PRESETS[body.role]);
+  }
   if (body.permissions && !isAdminRole(target.role)) {
-    const next = parsePermissions(target.permissions, target.role);
+    const next = data.permissions
+      ? parsePermissions(data.permissions, data.role)
+      : parsePermissions(target.permissions, target.role);
     for (const key of PERMISSION_KEYS) {
       if (typeof body.permissions[key] === "boolean") next[key] = Boolean(body.permissions[key]);
     }

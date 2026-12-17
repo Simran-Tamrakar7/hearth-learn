@@ -23,9 +23,21 @@ export async function ensureSeedAdmin() {
     where: { mustChangePassword: true },
     data: { mustChangePassword: false },
   });
+  // Only one admin exists: demote any other ADMIN-role row (e.g. old ADMIN_EMAIL promotions) to MANAGER.
+  await prisma.user.updateMany({
+    where: { role: ADMIN_ROLE, NOT: { email: SEED_ADMIN_EMAIL } },
+    data: { role: "MANAGER" },
+  });
   const existing = await prisma.user.findUnique({ where: { email: SEED_ADMIN_EMAIL } });
-  if (existing) return existing;
-  // ponytail: production gets no default password; set SEED_ADMIN_PASSWORD (8+ chars) to enable it.
+  if (existing) {
+    if (existing.role !== ADMIN_ROLE || existing.status !== STATUS_ACTIVE) {
+      return prisma.user.update({
+        where: { id: existing.id },
+        data: { role: ADMIN_ROLE, status: STATUS_ACTIVE, permissions: stringifyPermissions(ADMIN_PERMISSIONS) },
+      });
+    }
+    return existing;
+  }
   const seedPassword = seedAdminPassword();
   return prisma.user.create({
     data: {
@@ -35,7 +47,7 @@ export async function ensureSeedAdmin() {
       status: STATUS_ACTIVE,
       mustChangePassword: false,
       permissions: stringifyPermissions(ADMIN_PERMISSIONS),
-      passwordHash: seedPassword ? await bcrypt.hash(seedPassword, 10) : null,
+      passwordHash: await bcrypt.hash(seedPassword, 10),
     },
   });
 }

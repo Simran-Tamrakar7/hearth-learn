@@ -240,15 +240,15 @@ chapters.push(
       "Part 2 · Getting Started",
       "Local setup requires Node.js (20+ per @types/node), npm, and git. Clone the repo, run npm install, prisma generate, optional prisma db seed, then npm run dev on http://localhost:3000.",
       "Every developer and contributor starts here. Skipping seed still works — demo fallbacks exist in several APIs.",
-      "First step on a fresh machine. See docs/local-dev.md for the canonical short version.",
+      "First step on a fresh machine. See docs/Manual/SETUP_AND_DEPLOYMENT.md for the canonical short version.",
       practical(
         "New laptop setup",
         "You clone hearth-learn and open localhost:3000.",
         "npm install && npx prisma generate && npx prisma db seed && npm run dev — login with seeded admin/admin.",
         "You skip prisma generate and wonder why @prisma/client is missing."
       ),
-      ["Documented in docs/local-dev.md", "Seed creates demo user + 8 Prisma trails", "No Docker required"],
-      ["No .env.example file — copy template from docs/local-dev.md", "⚠️ Needs confirmation: minimum Node version not enforced in engines field"],
+      ["Documented in docs/Manual/SETUP_AND_DEPLOYMENT.md", "Seed creates demo user + 8 Prisma trails", "No Docker required"],
+      ["No .env.example file — copy template from docs/Manual/SETUP_AND_DEPLOYMENT.md", "⚠️ Needs confirmation: minimum Node version not enforced in engines field"],
       `## Tools needed
 
 - **Node.js** + **npm**
@@ -284,7 +284,7 @@ chapters.push(
       "2.2 Environment Variables",
       "Part 2 · Getting Started",
       "Part 2 · Getting Started",
-      "There is no .env.example in the repo. Variables are documented in docs/local-dev.md and referenced in src/lib/auth.ts, src/lib/mail.ts, src/lib/openai.ts, src/lib/databaseUrl.ts, and src/lib/permissions.ts.",
+      "There is no .env.example in the repo. Variables are documented in docs/Manual/SETUP_AND_DEPLOYMENT.md and referenced in src/lib/auth.ts, src/lib/mail.ts, src/lib/openai.ts, src/lib/databaseUrl.ts, and src/lib/permissions.ts.",
       "Never invent env vars — only document what code reads. Missing keys disable features gracefully (Google hidden, AI returns errors, email logs devCode locally).",
       "Reference when deploying to Vercel or debugging auth/email/AI.",
       practical(
@@ -294,7 +294,7 @@ chapters.push(
         "You enable Google with placeholder demo-google-client-id."
       ),
       ["Every var traced to a source file", "Sensible local defaults for DATABASE_URL and NEXTAUTH"],
-      ["No .env.example — drift risk vs docs/local-dev.md"],
+      ["No .env.example — drift risk vs docs/Manual/SETUP_AND_DEPLOYMENT.md"],
       `## Environment variables (verified in code)
 
 | Variable | Purpose | Source |
@@ -310,7 +310,7 @@ chapters.push(
 | NEXT_PUBLIC_BASE_PATH | Asset URLs for GitHub Pages | src/app/manuals/registry.ts |
 | VERCEL | DB path selection | src/lib/databaseUrl.ts |
 
-## Local template (from docs/local-dev.md)
+## Local template (from docs/Manual/SETUP_AND_DEPLOYMENT.md)
 
 \`\`\`
 DATABASE_URL="file:./dev.db"
@@ -330,9 +330,9 @@ chapters.push(
       "2.3 Running the Project",
       "Part 2 · Getting Started",
       "Part 2 · Getting Started",
-      "Development uses npm run dev. Production build runs prisma generate, prisma db push, and next build. Lint is npm run lint (eslint). There is no npm test script — validation uses node/tsx check scripts listed in docs/local-dev.md.",
+      "Development uses npm run dev. Production build runs prisma generate, prisma db push, and next build. Lint is npm run lint (eslint). There is no npm test script — validation uses node/tsx check scripts listed in docs/Manual/SETUP_AND_DEPLOYMENT.md.",
       "Contributors must know what to run before opening a PR.",
-      "Run checks locally before pushing; CI expectations mirror docs/local-dev.md.",
+      "Run checks locally before pushing; CI expectations mirror docs/Manual/SETUP_AND_DEPLOYMENT.md.",
       practical(
         "Pre-PR validation",
         "You edited registry.ts.",
@@ -359,7 +359,7 @@ npx tsx scripts/check-chapter-independence.ts
 node --experimental-strip-types scripts/check-library.ts
 \`\`\`
 
-Full list: \`docs/local-dev.md\`.`
+Full list: \`docs/Manual/SETUP_AND_DEPLOYMENT.md\`.`
     )
   )
 );
@@ -1170,7 +1170,7 @@ chapters.push(
         "All check scripts pass; chapters-manifest regenerated and committed.",
         "You commit chapters without running generate-chapter-index.mjs."
       ),
-      ["Actionable checklist", "Matches docs/local-dev.md"],
+      ["Actionable checklist", "Matches docs/Manual/SETUP_AND_DEPLOYMENT.md"],
       ["No automated CI list in this chapter — ⚠️ verify .github/workflows"],
       `## PR checklist
 

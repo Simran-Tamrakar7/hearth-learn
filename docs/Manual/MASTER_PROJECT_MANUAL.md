@@ -62,9 +62,12 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 | Streaks / badges | `src/lib/trailProgressActions.ts`, `/api/progress/toggle` |
 | AI calls | `src/lib/openai.ts`, `src/app/api/ai/*`, `src/app/api/life-lab` |
 
-## 6. Pre-existing docs (still useful, partly stale)
+## 6. Other documentation
 
-`docs/README.md`, `docs/architecture.md`, `docs/content-model.md`, `docs/where-to-edit.md`, `docs/feature-status.md`, `docs/local-dev.md`, `docs/page-reference.md`, `docs/adding-content.md`, `docs/archiving-deleting.md`, `docs/audit-findings.md` (historical). Every route folder has a `page_details-code_routes.md` map. Stale points are listed in [KNOWN_ISSUES.md](./KNOWN_ISSUES.md). This `docs/Manual/` folder supersedes them where they conflict.
+- Per-folder maps: `src/app/**/page_details-code_routes.md` (kept next to the code).
+- Swagger UI: `/api-docs` (admin only), spec source `src/lib/openapi.ts`.
+- `docs/archive/` — superseded older docs, kept for history only. **Do not update or rely on them.**
+- `docs/Manual/USER_MANUAL.html` is generated from `USER_MANUAL.md` (`npm run docs:user-manual`) — edit the `.md`, never the `.html`.
 
 ## 7. Maintenance rule
 

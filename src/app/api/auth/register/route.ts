@@ -40,8 +40,8 @@ export async function POST(req: Request) {
     if (existing) {
       return NextResponse.json({ error: "An account with this email already exists" }, { status: 400 });
     }
-    // ponytail: self-signup never grants admin — anyone could claim ADMIN_EMAIL before its owner does.
-    // ADMIN_EMAIL accounts start PENDING like everyone else and are promoted on their first approved login.
+    // ponytail: self-signup never grants admin. The only admin is the protected `admin` account;
+    // every signup waits for that admin to approve it and assign a role.
     const admin = false;
     const user = await prisma.user.create({
       data: {

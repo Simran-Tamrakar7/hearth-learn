@@ -7,7 +7,7 @@
  * ========================================================================== */
 
 const DEV_ONLY_SECRET = "hearth-local-dev-only-secret";
-const DEV_ONLY_SEED_ADMIN_PASSWORD = "admin";
+const DEFAULT_SEED_ADMIN_PASSWORD = "admin";
 
 function isProduction(env: Record<string, string | undefined>) {
   return env.NODE_ENV === "production" || Boolean(env.VERCEL);
@@ -23,10 +23,13 @@ export function authSecret(env: Record<string, string | undefined> = process.env
   return DEV_ONLY_SECRET;
 }
 
-/** Password for the protected `admin` account when it is first created. null = no password login. */
-export function seedAdminPassword(env: Record<string, string | undefined> = process.env): string | null {
+/**
+ * Password for the single protected `admin` account when it is first created.
+ * Owner decision: username `admin`, password `admin` unless SEED_ADMIN_PASSWORD (8+ chars) is set.
+ * Change it from Profile after first sign-in where the database persists.
+ */
+export function seedAdminPassword(env: Record<string, string | undefined> = process.env): string {
   const set = env.SEED_ADMIN_PASSWORD;
   if (set && set.length >= 8) return set;
-  if (isProduction(env)) return null;
-  return DEV_ONLY_SEED_ADMIN_PASSWORD;
+  return DEFAULT_SEED_ADMIN_PASSWORD;
 }

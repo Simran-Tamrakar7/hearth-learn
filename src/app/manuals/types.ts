@@ -8,7 +8,9 @@
 
 import type { BlockType, ChapterBlock, PracticalColumn, ColumnTone, BlockLayout } from "@/app/manuals/features/blocks/types";
 
-export type { BlockType, ChapterBlock, PracticalColumn, ColumnTone, BlockLayout };
+import type { ChapterLevel } from "@/app/manuals/features/levels";
+
+export type { BlockType, ChapterBlock, PracticalColumn, ColumnTone, BlockLayout, ChapterLevel };
 
 export interface GoDeeperResource {
   title: string;
@@ -72,7 +74,12 @@ export interface ChapterRecord {
   overlayNo?: number;
   title: string;
   minutes: number;
-  level?: string;
+  /**
+   * Difficulty: "beginner" | "intermediate" | "advanced" | "pro" (see features/levels.ts).
+   * Typed as string because older chapter files use "Beginner"/"Mid"; normalizeLevel() maps them.
+   * Omitted = derived from TOC position.
+   */
+  level?: ChapterLevel | (string & {});
   phase?: string;
   partName?: string;
   overviewText?: string;
@@ -107,6 +114,8 @@ export interface ManualChapter {
   slug: string;
   title: string;
   estimatedMinutes: number;
+  /** Explicit difficulty only — derived levels are computed at render time, never stored. */
+  level?: ChapterLevel;
   /** Stable part identity. "Part N" is never stored — it is always the part's index. */
   partKey?: string;
   /** If set, this row is a sub-chapter of that chapter id (one level only). */

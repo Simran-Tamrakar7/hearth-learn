@@ -8,7 +8,7 @@ Prisma 5, SQLite, `prisma/schema.prisma`. No migrations folder — schema is app
 
 | Model | Key fields | Notes |
 |---|---|---|
-| `User` | id(uuid), email (unique), name, passwordHash?, image, theme, `featureToggles` JSON, `pulseCheck` JSON, `role` (`USER`/`ADMIN`), `status` (`ACTIVE`/`PENDING`/`REJECTED`), `mustChangePassword`, `permissions` JSON, `prefs` JSON, lastActiveAt | Parse with `parsePermissions`, `parsePrefs` |
+| `User` | id(uuid), email (unique), name, passwordHash?, image, theme, `featureToggles` JSON, `pulseCheck` JSON, `role` (`USER`/`EDITOR`/`MANAGER`; `ADMIN` only for `admin`), `status` (`ACTIVE`/`PENDING`/`REJECTED`), `mustChangePassword`, `permissions` JSON, `prefs` JSON, lastActiveAt | Parse with `parsePermissions`, `parsePrefs` |
 | `Trail` | slug (unique), title, category, description, difficulty, estimatedHours, icon, coverImage | Prisma trails (8 seeded) — not manuals |
 | `Chapter` | trailId, title, order, content, estimatedMinutes | `@@unique([trailId, order])` |
 | `Progress` | userId, chapterId, completedAt | `@@unique([userId, chapterId])` |
@@ -48,6 +48,8 @@ All child relations `onDelete: Cascade` unless noted.
 
 ## API reference
 
+**Interactive docs:** sign in as `admin` and open **`/api-docs`** (Swagger UI). The raw OpenAPI 3.1 JSON is at `/api/openapi`; its source is `src/lib/openapi.ts` — update it whenever a route changes.
+
 Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`resolveActorUserId()` (no demo fallback; data always scoped to that user), **admin** = `requireAdmin()`, **perm:X** = `requirePermission(X)`, **public** = no check in handler (proxy still requires a JWT except `/api/auth/*`).
 
 | Route | Methods | Auth | Models / deps | Used by |
@@ -64,7 +66,7 @@ Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`r
 | `trails/[slug]` | GET | session | Trail, Progress | trail JSON |
 | `progress/toggle` | POST | session | Progress, Streak, Badge | dashboard |
 | `certificates/generate` | POST (`{trailId}`) | session; trail must be 100 % complete | TrailCertificate, Progress | `/certificates/[id]` |
-| `notes` | GET, POST, DELETE | session | Note, Badge | `/notes`, `/tags` |
+| `notes` | GET, POST, DELETE | session; POST needs room `notes` | Note, Badge | `/notes`, `/tags` |
 | `chapters/feedback` | POST | session | ChapterFeedback | reader |
 | `chapters/margin-notes` | GET, POST | session | ChapterMarginNote | reader |
 | `highlights` | GET (`?due=1`), POST, DELETE | session | ManualHighlight | reader, notes |
@@ -72,13 +74,14 @@ Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`r
 | `me/prefs` | GET, POST | session | User.prefs, SiteConfig | settings, reader |
 | `settings` | GET, POST | session | User, Note, Progress, … | **not called by UI** |
 | `quote/daily` | GET | public | static | dashboard |
-| `ai/coach` | POST | session | OpenAI | `/ai` |
-| `ai/cv` | POST | session | OpenAI | `/ai` |
-| `ai/quiz` | POST | session | OpenAI (fallback) | reader |
-| `life-lab` | GET, POST | session | LifeLabAttempt, OpenAI | `/life-simulator` |
+| `ai/coach` | POST | session + canUseAI + room aiCoach | OpenAI | `/ai` |
+| `ai/cv` | POST | session + canUseAI + room aiCoach | OpenAI | `/ai` |
+| `ai/quiz` | POST | session (AI only with canUseAI + aiCoach, else offline quiz) | OpenAI (fallback) | reader |
+| `life-lab` | GET, POST | session; POST + canUseAI + room lifeLab | LifeLabAttempt, OpenAI | `/life-simulator` |
 | `manuals/generate` | POST | perm:canUseAI | OpenAI | manuals catalog |
 | `manuals/chapter` | POST | perm:canEdit | writes TS file to disk | chapter editor (`chapterDisk.ts`) |
-| `admin/users` | GET, PATCH | admin | User | `/admin` |
+| `admin/users` | GET, PATCH (`status`, `role`, `permissions`) | admin | User | `/admin` |
+| `openapi` | GET | admin | static spec (`src/lib/openapi.ts`) | `/api-docs` |
 | `admin/features` | GET, POST | admin | SiteConfig | `/admin`, `/settings` |
 
 **⚠️ Unverified:** exact request/response bodies per route — read the handler before changing callers. Every `route.ts` starts with an `API:` comment summarising it.

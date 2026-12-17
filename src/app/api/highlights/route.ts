@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSessionUser } from "@/lib/apiSession";
-import { isHighlightColor, tabTypeToField } from "@/app/manuals/features/highlights";
+import { isHighlightColor, tabTypeToField } from "@/app/manuals/features/highlightModel";
 
 const TABS = new Set(["fullContent", "summary", "activities", "aiSummary"]);
 
