@@ -7,9 +7,10 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Mail, Phone, ShieldCheck, Lock, Loader2 } from "lucide-react";
+import { Mail, Phone, ShieldCheck, Loader2 } from "lucide-react";
 import { parseIdentifier } from "@/lib/identity";
-import { AuthShell, Field, Notice, PasswordField, inputClass } from "../AuthShell";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AuthShell, Field, Notice, inputClass } from "../AuthShell";
 
 type Step = "email" | "verify" | "password";
 const STEPS: { key: Step; label: string }[] = [
@@ -197,11 +198,11 @@ function ForgotForm() {
 
       {step === "password" ? (
         <form onSubmit={saveNewPassword} className="space-y-4">
-          <Field label="New password" icon={Lock}>
-            <PasswordField value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" />
+          <Field label="New password">
+            <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" required inputClassName={inputClass} />
           </Field>
-          <Field label="Confirm new password" icon={Lock}>
-            <PasswordField value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
+          <Field label="Confirm new password">
+            <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" required inputClassName={inputClass} />
           </Field>
           {error ? <Notice tone="error">{error}</Notice> : null}
           <button type="submit" disabled={busy || !resetToken} className={primary}>

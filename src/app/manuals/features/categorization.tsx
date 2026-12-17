@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { mapUserManuals } from "@/app/manuals/features/local-storage";
+import { manualIdsWithEdits, mapUserManuals, readManualEdits, readManualJson, writeManualData, writeManualEdits } from "@/app/manuals/features/local-storage";
+import { MANUAL_CATEGORIES_KEY } from "@/lib/manualContent";
+import { subscribeUserScope } from "@/lib/userScope";
 
 export const UNCATEGORIZED = "Uncategorized";
 
@@ -21,9 +23,8 @@ export const DEFAULT_CATEGORIES = [
   UNCATEGORIZED,
 ];
 
-const STORE = "hearth_manual_categories";
+const STORE = MANUAL_CATEGORIES_KEY;
 const EVENT = "hearth_manual_categories_updated";
-const CUSTOM_PREFIX = "hearth_manual_custom_data_";
 
 export function normalizeCategoryName(name: string) {
   return name.replace(/\s+/g, " ").trim();
@@ -56,19 +57,13 @@ export function removeFromList(list: string[], name: string): string[] {
 
 function readList(): string[] | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : null;
-  } catch {
-    return null;
-  }
+  const parsed = readManualJson<unknown[]>(STORE);
+  return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : null;
 }
 
 function writeList(list: string[]) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORE, JSON.stringify(withUncategorized(list)));
+  writeManualData(STORE, JSON.stringify(withUncategorized(list)));
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -87,16 +82,9 @@ export function addCategory(name: string): string | null {
 
 function retargetCustomData(from: string, to: string) {
   if (typeof window === "undefined") return;
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key || !key.startsWith(CUSTOM_PREFIX)) continue;
-    try {
-      const parsed = JSON.parse(localStorage.getItem(key) || "null");
-      if (!parsed || typeof parsed !== "object" || parsed.category !== from) continue;
-      localStorage.setItem(key, JSON.stringify({ ...parsed, category: to }));
-    } catch {
-      /* skip bad rows */
-    }
+  for (const id of manualIdsWithEdits()) {
+    const edits = readManualEdits(id);
+    if (edits?.category === from) writeManualEdits(id, { ...edits, category: to });
   }
 }
 
@@ -127,9 +115,11 @@ export function subscribeCategories(onChange: (items: string[]) => void) {
   emit();
   window.addEventListener(EVENT, emit);
   window.addEventListener("storage", emit);
+  const unsubScope = subscribeUserScope(emit);
   return () => {
     window.removeEventListener(EVENT, emit);
     window.removeEventListener("storage", emit);
+    unsubScope();
   };
 }
 

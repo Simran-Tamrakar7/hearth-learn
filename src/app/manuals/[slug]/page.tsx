@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { MANUALS_DATA, findHearthManual, chapterCustomSummary, type ManualItem, type ManualChapter, type BlockType } from "@/app/manuals/types";
 import { AllowedBlockTypesEditor } from "@/app/manuals/features/blocks/BlockEditor";
 import { isBlockType } from "@/app/manuals/features/blocks/types";
-import { getUserManual, saveUserManual, removeCatalogManual } from "@/app/manuals/features/local-storage";
+import { getUserManual, saveUserManual, removeCatalogManual, readManualEdits, writeManualEdits, manualContentReady, subscribeUserManuals, useManualContentVersion } from "@/app/manuals/features/local-storage";
 import { isTestingTypesSlug } from "@/app/manuals/types/testing-types/TestingTypesManual";
 import { PLAYWRIGHT_ROADMAP_PHASES, downloadRoadmapSVG } from "@/app/manuals/types/playwright/roadmapData";
 import { parseLeadingChapterNo, stripLeadingNumber } from "@/app/manuals/registry";
@@ -111,13 +111,16 @@ export default function ManualDetailPage() {
   const [userManual, setUserManual] = useState<ManualItem | undefined>(undefined);
   const [ready, setReady] = useState(() => Boolean(slug && findHearthManual(slug)));
 
+  // User manuals live in the synced store: wait until this user's copy is loaded, then follow changes.
   useEffect(() => {
     if (!slug || findHearthManual(slug)) {
       setReady(true);
       return;
     }
-    setUserManual(getUserManual(slug));
-    setReady(true);
+    return subscribeUserManuals(() => {
+      setUserManual(getUserManual(slug));
+      setReady(manualContentReady());
+    });
   }, [slug]);
 
   if (!ready) {
@@ -178,6 +181,8 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
     slug === "testing-types" ||
     slug === "testing-types-manual" ||
     isTestingTypesSlug(slug);
+  // Bumps after sign-in sync so saved edits from the account are re-applied.
+  const manualContentVersion = useManualContentVersion();
 
   const groupTitle = (index: number, name: string, partKey?: string) =>
     displayPartTitle(
@@ -292,24 +297,17 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
     return () => window.removeEventListener("hearth_pins_updated", updatePins);
   }, []);
 
-  // Builtin manuals: disk catalog is source of truth — purge stale localStorage even when logged out
+  // Builtin manuals: disk catalog is source of truth; saved edits overlay it (dropped when the TOC version changed)
   useEffect(() => {
     const tocVersion = getBuiltinTocVersion(slug);
     if (tocVersion == null) return;
 
-    const storageKey = `hearth_manual_custom_data_${initialManual.id}`;
-    let parsed: Record<string, unknown> | null = null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) parsed = JSON.parse(raw);
-    } catch {
-      parsed = null;
-    }
+    let parsed: Record<string, unknown> | null = readManualEdits(initialManual.id);
 
     const versionOk = parsed ? restoreTocCatalog(parsed, tocVersion) : false;
     if (parsed && !versionOk) {
       // ponytail: full wipe — old snapshots stored title, tagline, hours, and all 57 chapters
-      localStorage.removeItem(storageKey);
+      writeManualEdits(initialManual.id, null);
       parsed = null;
       setManualTitle(initialManual.title);
       setManualDescription(initialManual.description);
@@ -342,7 +340,7 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
       if (isTestingTypesManual) next = mergeCustomTestingTypesChapters(next, saved);
     }
     setChapters(next);
-  }, [slug, initialManual.id, initialManual.title, initialManual.description, initialManual.category, initialManual.tags, initialManual.estimatedTime, initialManual.chapters, catalogChapters, isTestingTypesManual]);
+  }, [slug, initialManual.id, initialManual.title, initialManual.description, initialManual.category, initialManual.tags, initialManual.estimatedTime, initialManual.chapters, catalogChapters, isTestingTypesManual, manualContentVersion]);
 
   // Progress & highlights (scoped per signed-in user)
   useEffect(() => {
@@ -400,12 +398,9 @@ function GenericManualDetailPage({ seeded }: { seeded: ManualItem }) {
     document.querySelector(`[data-toc-idx="${activeChapterIndex}"]`)?.scrollIntoView({ block: "nearest" });
   }, [activeChapterIndex]);
 
-  // Persist edits to localStorage
-  const saveCustomDataToStorage = (updatedData: any) => {
-    localStorage.setItem(
-      `hearth_manual_custom_data_${initialManual.id}`,
-      JSON.stringify(updatedData)
-    );
+  // Persist edits (per user, synced to the account — see features/local-storage.ts)
+  const saveCustomDataToStorage = (updatedData: Record<string, unknown>) => {
+    writeManualEdits(initialManual.id, updatedData);
   };
 
   const persistUserManual = (patch: Partial<ManualItem> & { chapters?: ManualChapter[] }) => {

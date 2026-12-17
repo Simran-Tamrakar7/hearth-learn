@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /trails/[slug]  — redirect to /manuals/[slug]. Map: ../CODE-FOR-THIS-PAGE.md */
+/* PAGE: /trails/[slug]  — redirect to /manuals/[slug]. Map: ../page_details-code_routes.md */
 
 import { useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";

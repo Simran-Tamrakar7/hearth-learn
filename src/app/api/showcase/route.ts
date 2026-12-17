@@ -1,4 +1,4 @@
-/* API: /api/showcase  — used by PAGE /showcase-wall. Map: ./CODE-FOR-THIS-API.md */
+/* API: /api/showcase  — used by PAGE /showcase-wall. Map: src/app/api/page_details-code_routes.md */
 
 import { listedShowcaseFeatured } from "@/app/showcase-wall/_content/_registry";
 import { NextResponse } from "next/server";

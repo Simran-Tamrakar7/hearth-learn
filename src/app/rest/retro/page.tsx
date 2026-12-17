@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /rest/retro  — this file is the screen. Map: ../CODE-FOR-THIS-PAGE.md */
+/* PAGE: /rest/retro  — this file is the screen. Map: ../page_details-code_routes.md */
 
 import React, { useState, useEffect, useRef } from "react";
 import { Navbar } from "@/components/layout/Navbar";

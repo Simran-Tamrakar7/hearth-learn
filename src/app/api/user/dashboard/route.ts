@@ -1,4 +1,4 @@
-/* API: /api/user/dashboard  — used by PAGE /dashboard. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/user/dashboard  — used by PAGE /dashboard. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

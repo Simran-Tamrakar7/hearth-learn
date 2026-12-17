@@ -4,13 +4,14 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin, X } from "lucide-react";
+import { SquarePen, MoreVertical, Plus, ArrowRight, BookOpen, Clock, Pin, X, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { PinButton, manualPinId, togglePinnedItem } from "@/components/ui/PinButton";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/context/ThemeContext";
 import type { ManualItem } from "@/app/manuals/types";
 import { emptyManual, getUserManuals, saveUserManual } from "@/app/manuals/features/local-storage";
+import { isKeptBuiltinSlug } from "@/app/manuals/registry";
 import {
   MANUAL_TITLE_MAX,
   findTitleClash,
@@ -135,6 +136,19 @@ export function ManualCard({
             >
               <SquarePen className="w-3.5 h-3.5" />
             </Link>
+          ) : null}
+          {canDelete && onDelete && !isKeptBuiltinSlug(manual.slug) ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(`Delete “${manual.title}”? This cannot be undone.`)) onDelete();
+              }}
+              title={`Delete ${manual.title}`}
+              aria-label={`Delete ${manual.title}`}
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-[#E7E0D3] bg-white text-[#52635E] hover:text-red-600 hover:border-red-300"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           ) : null}
           <PinButton
             itemId={pinId}

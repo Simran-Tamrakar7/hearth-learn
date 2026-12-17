@@ -1,4 +1,4 @@
-/* API: /api/certificates/generate  — used by PAGE /certificates/[id]. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/certificates/generate  — used by PAGE /certificates/[id]. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

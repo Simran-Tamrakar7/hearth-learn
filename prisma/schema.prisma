@@ -38,6 +38,7 @@ model User {
   highlights          Highlight[]
   manualHighlights    ManualHighlight[]
   lifeLabAttempts     LifeLabAttempt[]
+  manualContent       ManualContent[]
 }
 
 model Trail {
@@ -287,4 +288,18 @@ model PasswordResetToken {
   createdAt DateTime @default(now())
 
   @@index([email, kind, createdAt])
+}
+
+/// Per-user manual data saved from the browser (user-created manuals, chapter
+/// edits, hidden manuals, categories). One row per storage key; the browser keeps
+/// a localStorage copy and syncs it here. Keys: src/lib/manualContent.ts
+model ManualContent {
+  userId    String
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
 }

@@ -1,4 +1,4 @@
-/* API: /api/ai/coach  — used by PAGE /ai. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/ai/coach  — used by PAGE /ai. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { chatCompletion } from "@/lib/openai";

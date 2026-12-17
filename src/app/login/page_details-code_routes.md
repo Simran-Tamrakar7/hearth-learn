@@ -2,7 +2,10 @@
 
 | What you want to change | Open this file |
 |---|---|
-| Login UI | `page.tsx` |
+| Login UI (email / phone / `admin`) | `page.tsx` |
+| Shared layout, fields, notices, Google button, strength meter | `AuthShell.tsx` |
+| Password field (show/hide) | `src/components/ui/PasswordInput.tsx` |
+| Email/phone parsing + lookup | `src/lib/identity.ts`, `src/lib/identityDb.ts` |
 | Sign up | `src/app/login/signup/page.tsx` → `/login/signup` |
 | Forgot / reset password | `src/app/login/forgot-password/page.tsx` → `/login/forgot-password` (email → code → new password) |
 | Legacy reset link | `src/app/login/reset-password/page.tsx` → `/login/reset-password` (redirects to forgot flow) |

@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /library  — this file is the screen. Books: ./_content/_registry.ts. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /library  — this file is the screen. Books: ./_content/_registry.ts. Map: ./page_details-code_routes.md */
 
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";

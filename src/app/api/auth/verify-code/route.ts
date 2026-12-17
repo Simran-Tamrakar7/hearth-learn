@@ -1,4 +1,4 @@
-/* API: /api/auth/verify-code  — used by PAGE /login/forgot-password. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/auth/verify-code  — used by PAGE /login/forgot-password. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

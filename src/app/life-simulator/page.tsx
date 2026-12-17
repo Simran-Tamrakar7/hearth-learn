@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /life-simulator  — this file is the screen. Scenarios: ./_content/. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /life-simulator  — this file is the screen. Scenarios: ./_content/. Map: ./page_details-code_routes.md */
 
 import React, { useEffect, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";

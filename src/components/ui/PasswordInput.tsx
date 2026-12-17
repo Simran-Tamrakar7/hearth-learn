@@ -11,11 +11,13 @@ type Props = {
   required?: boolean;
   minLength?: number;
   className?: string;
+  /** Replaces the default input styling (auth pages use their larger field style). */
+  inputClassName?: string;
   id?: string;
   name?: string;
 };
 
-/** Show/hide password field with lock + eye icons (profile / reset forms). */
+/** The one password field: lock icon + show/hide eye. Used by profile and the sign-in pages. */
 export function PasswordInput({
   value,
   onChange,
@@ -24,6 +26,7 @@ export function PasswordInput({
   required,
   minLength,
   className = "",
+  inputClassName,
   id,
   name,
 }: Props) {
@@ -42,7 +45,7 @@ export function PasswordInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full h-11 pl-10 pr-11 text-sm bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706] focus:bg-white"
+        className={`${inputClassName ?? "w-full h-11 pl-10 text-sm bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706] focus:bg-white"} pr-11`}
       />
       <button
         type="button"

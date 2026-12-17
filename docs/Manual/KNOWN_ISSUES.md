@@ -11,7 +11,11 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🟠 Prisma trail slugs don't match manual slugs; `/trails/[slug]` redirects to `/manuals/[slug]` → trail links from dashboard can 404.
 - 🟠 `/api/settings` exists but the `/settings` page doesn't call it (settings use ThemeContext + `/api/me/prefs`).
 - 🟠 Manual reading progress is localStorage-only: not synced across devices, doesn't count for streaks.
-- 🟠 In-app chapter edits for builtins only persist where the filesystem is writable (local dev).
+- 🟠 In-app chapter edits for builtins are also written to the repo's `.ts` chapter files via `/api/manuals/chapter` only where the filesystem is writable (local dev). The per-user copy is always saved to the account (`ManualContent`).
+- 🟠 Saving an edit to a builtin manual in local dev rewrites that chapter's `.ts` file through `/api/manuals/chapter` (`chapterDisk.ts`), re-ordering keys and dropping `phase` / `partName`. Check `git diff` after editing builtins locally and revert unintended chapter-file changes.
+- 🔴 **Production database is temporary.** On Vercel the SQLite file lives in `/tmp` and is reset on cold starts, so account data (users, notes, `ManualContent`, …) can disappear. Manual content survives because each browser re-uploads its copy on the next sign-in, but a brand-new device after a reset sees nothing. Permanent fix: a hosted database (e.g. Turso/libSQL or Postgres) — owner decision, needs an account and a `DATABASE_URL`.
+- 🟡 Manual content is per user. If new manuals/chapters should be shared with everyone, that needs a shared (non-user) store and an approval rule — not built.
+- 🟡 There is no image upload. Manual covers and avatars are image URLs (Unsplash defaults). An upload feature would need persistent file storage (e.g. Vercel Blob), which Vercel's filesystem is not.
 - 🟠 Library has no in-app reader; Prisma `Book/ReadingProgress/Bookmark/Highlight` models are unused.
 - 🟠 `src/app/manuals/[slug]/page.tsx` is ~2,600 lines — high regression risk; change surgically.
 - 🟡 `npm run build` uses POSIX `export` — fails in Windows cmd/PowerShell.
@@ -25,9 +29,15 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - Resolved: the old duplicated `docs/*.md` files were moved to `docs/archive/` (superseded, history only).
 
 ## Dead code
-- `src/lib/_unused/*` (realBooks, bookParser, playwrightData) — not imported.
-- `src/app/manuals/archive/testing-levels.js` — orphan.
-- `public/guides/testing-types.html` — not in the reader path.
+- Removed in `refactor/manual-storage` (see Fixed). Git history keeps them.
+- `public/guides/testing-types.html` is still linked from the Testing Types manual, so it stays.
+
+## Fixed (branch `refactor/manual-storage`, 2026-12-17)
+- **New manuals disappeared:** opening `/manuals` ran a clean-up that emptied the user-manual list, deleted every non-builtin manual's edits, the category list, and all pins except builtin manuals. It now only removes data for manuals that no longer exist.
+- Manual content (user manuals, edits, hidden manuals, categories) was raw browser localStorage shared by everyone on that browser and lost with it. It is now per user and saved to the account (`ManualContent`).
+- The delete button on manual cards was never rendered (`onDelete`/`canDelete` were ignored). Cards now show a delete button for user manuals.
+- Removed unused code: `src/lib/_unused/` (old Playwright dumps, Gutenberg texts), `src/app/manuals/archive/testing-levels.js`, Next.js starter SVGs in `public/`. One password field component (`PasswordInput`) instead of two; `requireSessionUser` imported from one place; manual slug helper defined once.
+- 43 file headers pointed to non-existent `CODE-FOR-THIS*.md` maps; they now point to the folder's `page_details-code_routes.md`.
 
 ## Fixed (branch `fix/auth-hardening`, 2026-12-17)
 - `POST /api/manuals/chapter` now requires `canEdit`.

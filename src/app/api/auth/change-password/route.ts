@@ -1,4 +1,4 @@
-/* API: /api/auth/change-password  — used by PAGE /profile. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/auth/change-password  — used by PAGE /profile. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";

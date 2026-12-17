@@ -1,8 +1,8 @@
-/* API: /api/me/prefs  — settings + resume + recent. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/me/prefs  — settings + resume + recent. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireSessionUser } from "@/lib/openai";
+import { requireSessionUser } from "@/lib/apiSession";
 import { parsePrefs, parseSiteFeatures, mergePrefs, DEFAULT_SITE_FEATURES } from "@/lib/prefs";
 
 async function siteFeatures() {

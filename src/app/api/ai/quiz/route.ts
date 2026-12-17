@@ -1,7 +1,8 @@
-/* API: /api/ai/quiz  — chapter retention quiz. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/ai/quiz  — chapter retention quiz. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
-import { chatCompletion, requireSessionUser } from "@/lib/openai";
+import { chatCompletion } from "@/lib/openai";
+import { requireSessionUser } from "@/lib/apiSession";
 import { siteFeatureEnabled } from "@/lib/siteGate";
 import { effectivePermissions, isAdminRole } from "@/lib/permissions";
 
