@@ -335,6 +335,44 @@ After any import, on the Neon branch:
 
 ## 8. Maintenance and troubleshooting
 
+### 8.0 How to open the database (step by step)
+
+**A. Your local database (on your computer)**
+1. Open PowerShell in the project folder (`hearth-learn`).
+2. Run:
+   ```powershell
+   $env:DATABASE_URL="file:./dev.db"
+   npx prisma studio
+   ```
+3. Open http://localhost:5555 in your browser.
+4. Click a table to see its rows, e.g. `User`, `Manual`, `ManualContent`, `Note`.
+5. Stop it with **Ctrl+C** in PowerShell.
+
+Tips:
+- Changes made in Prisma Studio are real. Use it to **look**; don't edit rows unless you mean to.
+- If Studio shows empty tables or "table does not exist", create the tables first with `npx prisma db push` (same `DATABASE_URL`).
+- `prisma/dev.db` is only on your computer. It is **not** the live website's database, and changes there don't appear on the live site.
+
+**B. The live production database (hearth-learn.vercel.app), today**
+- You **can't** open it directly: no Prisma Studio, no SQL dashboard. It is a temporary SQLite file inside Vercel's servers (section 1), with no address to connect to, and it is wiped on every deploy and restart.
+- To see live data, go through the app as the admin:
+  - **`/admin`**: all users, their status, roles and permissions.
+  - **`/api-docs`** (Swagger): call the APIs. For example, `GET /api/admin/manuals/migrate` is a read-only dry run that shows counts of shared and private manuals.
+
+**C. After the move to Neon PostgreSQL (planned, section 6)**
+1. Go to https://console.neon.tech and open the Hearth Learn project.
+2. Pick the branch (e.g. `main` = production, `preview`/`dev` = test) and the database.
+3. Open the **SQL Editor** and run read-only queries, for example:
+   ```sql
+   SELECT id, email, role, status FROM "User";
+   SELECT slug, source, visibility, "ownerId" FROM "Manual";
+   ```
+   Table and column names keep their capital letters, so wrap them in double quotes.
+4. Prisma Studio also works against Neon: set `DATABASE_URL` to the Neon connection string in your local `.env` (never commit it) and run `npx prisma studio`. Be careful: on the production branch, edits are live.
+
+Your local database, Vercel preview and Vercel production are **separate databases**. Data never copies between them automatically.
+
+
 | Task | Command (local) | Notes |
 |---|---|---|
 | Check the schema | `npx prisma validate` | Read-only |
