@@ -11,7 +11,7 @@ npm install
 # create .env (see below)
 npx prisma db push      # create SQLite tables
 npx prisma generate
-npx prisma db seed      # optional, DESTRUCTIVE: wipes DB, loads admin + demo users + 8 trails  (⚠️ Unverified: no "prisma.seed" key in package.json — if it fails use: npx tsx prisma/seed.ts)
+npx tsx prisma/seed.ts  # optional, DESTRUCTIVE: wipes DB, loads admin + demo users + 8 trails (no prisma.seed key, so `prisma db seed` won't work)
 npm run dev             # http://localhost:3000
 ```
 
@@ -47,7 +47,7 @@ NEXTAUTH_SECRET="<any long random string>"
 - Git-push deploys (`vercel.json` → `deploymentEnabled`).
 - Set env vars in Vercel project settings.
 - SQLite on Vercel: `next.config.ts` traces `prisma/dev.db` into the bundle; `databaseUrl.ts` copies it to `/tmp/hearth.db` on cold start. **Data written in production is per-instance and lost on redeploy/cold start.** A persistent DB (e.g. Postgres/Turso) needs a provider change in `schema.prisma` — not done.
-- `prisma/dev.db` is gitignored (`*.db`) — **⚠️ Unverified** how the bundled DB exists at build time (likely created by `prisma db push` during `npm run build`, empty, unseeded).
+- `prisma/dev.db` is gitignored (`*.db`). `npm run build` runs `prisma db push`, which creates an **empty, unseeded** `prisma/dev.db` that is then bundled. So production starts with no users until someone signs up (admin emails are auto-activated).
 - `/api/manuals/chapter` cannot write on Vercel (read-only FS).
 
 ## Troubleshooting

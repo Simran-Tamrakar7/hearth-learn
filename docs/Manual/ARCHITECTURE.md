@@ -35,7 +35,7 @@ Conventions inside `src/app`:
 1. **`src/proxy.ts`** runs on every non-static path:
    - Redirects legacy `/signup`, `/forgot-password`, `/reset-password` → `/login/...`.
    - Public: `/login*`, `/api/auth*`. Signed-in users hitting sign-in pages go to `/dashboard`.
-   - No JWT → redirect `/login?callbackUrl=<path>` (this includes other `/api/*` paths — **⚠️ Unverified** whether API callers get an HTML redirect instead of 401).
+   - No JWT → redirect `/login?callbackUrl=<path>` (this includes `/api/*`: unauthenticated API calls get a redirect to the login page, not a JSON 401).
    - `token.status` ≠ `ACTIVE` → `/login?pending=1` or `?rejected=1`.
    - `/admin*` with role ≠ `ADMIN` → `/dashboard?unauthorized=1`.
 2. Page (mostly client components) fetches `/api/*`.
@@ -52,6 +52,12 @@ Conventions inside `src/app`:
 - Roles: `ADMIN` | `USER`. Status: `PENDING` | `ACTIVE` | `REJECTED`.
 - Granular permissions (JSON on `User.permissions`): `canCreate, canEdit, canDelete, canMerge, canReorder, canUseAI`. Admin = all true. Client hook: `src/lib/useAuthz.ts`; kebab-menu helper `kebabItemsFor()`.
 - Session carries `role`, `status`, `permissions` (see `src/types/next-auth.d.ts`).
+- Client helpers: `useIsAdmin()`, `useAppUserId()`, `usePermissions()` in `src/lib/useAuthz.ts`.
+
+## Client-side storage helpers
+- `src/lib/userScope.ts`: every per-user localStorage key is stored as `<base>::<userId>` (`anon` when signed out) via `scopedKey()`, `readScopedRaw()`, `writeScopedRaw()`. Use these, not raw `localStorage`, so users on a shared browser don't see each other's data.
+- `src/lib/userCatalog.ts`: user-added items + hidden built-ins for games, recipes and library (`readUserList`, `writeUserList`, `readHiddenIds`).
+- `src/lib/readerMemory.ts`: recently viewed manuals, resume points, and pushes progress/pins to account prefs.
 
 ## Manuals subsystem (largest part of the code)
 

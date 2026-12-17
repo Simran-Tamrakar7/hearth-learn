@@ -7,10 +7,12 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🔴 **Hardcoded fallback `NEXTAUTH_SECRET`** in `src/proxy.ts` (and auth). If env is unset, JWTs are signed with a public value. Always set `NEXTAUTH_SECRET` in every environment.
 - 🔴 **Production DB is ephemeral**: SQLite copied to `/tmp` on Vercel — users, notes, approvals are per-instance and lost on cold start/redeploy.
 - 🟠 **Demo-user fallback** (`resolveActorUserId`) on mutating routes (`notes`, `progress/toggle`, `certificates/generate`, `chapters/*`, `settings`): without a session, writes go to the shared demo account. Mitigated by proxy JWT requirement; still fragile.
-- 🟠 `certificates/generate` reads `userId` from the request **⚠️ Unverified** whether it is trusted over the session.
-- 🟠 Password minimum length is 4 characters (`auth/register`).
+- 🟠 `certificates/generate` issues a certificate for any trail without checking completion; uses `Math.random()` codes and a hardcoded `2026` in the code format.
+- 🟠 Inconsistent password rules: signup accepts 4 characters (`auth/register`) but reset requires 8 (`MIN_PASSWORD_LENGTH` in `passwordReset.ts`).
 
 ## Functional
+- 🟠 Unauthenticated `/api/*` calls are redirected to `/login` (HTML) by `src/proxy.ts` instead of returning JSON 401, so client `fetch` gets a confusing response.
+- 🟡 Site flags `watchDesk`, `onboarding`, `analytics`, `chapterStudio` are defined but not consumed anywhere.
 - 🟠 Prisma trail slugs don't match manual slugs; `/trails/[slug]` redirects to `/manuals/[slug]` → trail links from dashboard can 404.
 - 🟠 `/api/settings` exists but the `/settings` page doesn't call it (settings use ThemeContext + `/api/me/prefs`).
 - 🟠 Manual reading progress is localStorage-only: not synced across devices, doesn't count for streaks.
@@ -18,7 +20,7 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🟠 Library has no in-app reader; Prisma `Book/ReadingProgress/Bookmark/Highlight` models are unused.
 - 🟠 `src/app/manuals/[slug]/page.tsx` is ~2,600 lines — high regression risk; change surgically.
 - 🟡 `npm run build` uses POSIX `export` — fails in Windows cmd/PowerShell.
-- 🟡 `prisma db seed` may need a `prisma.seed` entry in `package.json` (absent) **⚠️ Unverified**.
+- 🟡 `package.json` has no `prisma.seed` entry, so `npx prisma db seed` cannot run; use `npx tsx prisma/seed.ts`.
 
 ## Stale documentation (older `docs/`)
 - `docs/architecture.md` says 65 manuals in `src/app/manuals/_content/<slug>/data.js` — actual: 6 builtins under `src/app/manuals/types/<slug>/`.
