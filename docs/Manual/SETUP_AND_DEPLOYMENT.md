@@ -1,0 +1,63 @@
+# Setup and Deployment
+
+## Prerequisites
+Node.js 20+ (`@types/node ^20`; `--experimental-strip-types` checks need Node ≥ 22.6) and npm. Git Bash/WSL recommended on Windows because `npm run build` uses POSIX `export`.
+
+## Local setup
+```bash
+git clone https://github.com/Simran-Tamrakar7/hearth-learn.git
+cd hearth-learn
+npm install
+# create .env (see below)
+npx prisma db push      # create SQLite tables
+npx prisma generate
+npx prisma db seed      # optional, DESTRUCTIVE: wipes DB, loads admin + demo users + 8 trails  (⚠️ Unverified: no "prisma.seed" key in package.json — if it fails use: npx tsx prisma/seed.ts)
+npm run dev             # http://localhost:3000
+```
+
+## Environment variables (`.env`, gitignored)
+| Var | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | no | Default `file:./dev.db`; on Vercel `file:/tmp/hearth.db` |
+| `NEXTAUTH_SECRET` | yes in prod | JWT signing. A hardcoded fallback exists in code — always set this |
+| `NEXTAUTH_URL` | yes in prod | Base URL; also used in email links |
+| `ADMIN_EMAIL` | no | Extra email auto-promoted to admin |
+| `OPENAI_API_KEY` | for AI | Coach, CV, quiz, Life Lab, manual generation |
+| `RESEND_API_KEY` | prod | Approval + reset emails. Locally without it reset codes are logged/returned as `devCode` |
+| `EMAIL_FROM` | no | From header |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | Google button hidden unless both set. Redirect URI: `{NEXTAUTH_URL}/api/auth/callback/google` |
+
+Minimal local `.env`:
+```
+DATABASE_URL="file:./dev.db"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="<any long random string>"
+```
+(Other `process.env.*` names found in `src/` such as `QA_DB_URL`, `TOKEN_A`, `CYPRESS_BASE_URL` appear only inside manual chapter code samples — not app config.)
+
+## Scripts
+| Command | Does |
+|---|---|
+| `npm run dev` | Next dev server (also regenerates the Next block in `AGENTS.md`) |
+| `npm run build` | sets default `DATABASE_URL`, `prisma generate`, `prisma db push`, `next build` |
+| `npm start` | serve production build |
+| `npm run lint` | ESLint |
+
+## Deployment (Vercel)
+- Git-push deploys (`vercel.json` → `deploymentEnabled`).
+- Set env vars in Vercel project settings.
+- SQLite on Vercel: `next.config.ts` traces `prisma/dev.db` into the bundle; `databaseUrl.ts` copies it to `/tmp/hearth.db` on cold start. **Data written in production is per-instance and lost on redeploy/cold start.** A persistent DB (e.g. Postgres/Turso) needs a provider change in `schema.prisma` — not done.
+- `prisma/dev.db` is gitignored (`*.db`) — **⚠️ Unverified** how the bundled DB exists at build time (likely created by `prisma db push` during `npm run build`, empty, unseeded).
+- `/api/manuals/chapter` cannot write on Vercel (read-only FS).
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `SQLITE_CANTOPEN` | Relative `file:` URL resolved against wrong cwd — `databaseUrl.ts` absolutises it; check `DATABASE_URL` |
+| `Error 401: invalid_client` (Google) | Client id missing/mismatched for this origin |
+| Forgot-password never arrives | `RESEND_API_KEY` / `EMAIL_FROM` domain not configured |
+| AI returns fallback / 503 | `OPENAI_API_KEY` missing, or user lacks `canUseAI` |
+| Login loops to `/login?pending=1` | Account `PENDING` — approve in `/admin` |
+| Stale manual TOC after catalog change | Bump the manual's `*_TOC_VERSION` |
+| `npm run build` fails on Windows cmd | Use Git Bash/WSL (POSIX `export`) |
+| TS build error `contentMarkdown` missing | Chapter records require `contentMarkdown` on the topic-block path |

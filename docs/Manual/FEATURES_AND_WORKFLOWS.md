@@ -1,0 +1,98 @@
+# Features and Workflows
+
+All routes except `/login*` require sign-in (enforced in `src/proxy.ts`). Each folder has a `page_details-code_routes.md` with finer detail.
+
+## Route table
+
+| URL | Folder | Purpose | Main APIs |
+|---|---|---|---|
+| `/` | `src/app/page.tsx` | Marketing/home, featured Prisma trails, toolkits CTA | `/api/trails` |
+| `/login` | `src/app/login/page.tsx` | Credentials + Google sign-in; shows pending/rejected states | next-auth |
+| `/login/signup` | `login/signup/` | Request account (admin approval) | `POST /api/auth/register` |
+| `/login/forgot-password` | `login/forgot-password/` | Email 6-digit code → verify → new password | `auth/forgot`, `auth/verify-code`, `auth/reset` |
+| `/login/reset-password` | `login/reset-password/` | Reset step page **⚠️ Unverified** exact role vs forgot-password page | `auth/reset` |
+| `/dashboard` | `dashboard/` | Hub: Prisma trail progress, streak, pins, daily quote, games/recipes teasers | `user/dashboard`, `progress/toggle`, `quote/daily` |
+| `/manuals` | `manuals/page.tsx` | Manual catalog: search, categories, add manual, pin | `manuals/generate` (AI) |
+| `/manuals/[slug]` | `manuals/[slug]/page.tsx` | Reader + TOC editor + block editor + export | `highlights`, `ai/quiz`, `chapters/*`, `manuals/chapter`, `me/prefs` |
+| `/trails`, `/trails/[slug]` | `trails/` | Redirect → `/manuals`, `/manuals/[slug]` | — |
+| `/library` | `library/` | Outbound book list with shelves; user book CRUD | localStorage (`user-books.ts`) |
+| `/toolkits` | `toolkits/` | Cheat sheets from `_content/<id>/meta.ts` | — |
+| `/life-simulator` | `life-simulator/` | Life Lab: AI scenario arenas, scored attempts, history | `life-lab` |
+| `/notes` | `notes/` | Prisma notes + due highlight reviews | `notes`, `highlights?due=1` |
+| `/tags` | `tags/` | Tag cloud over notes | `notes` |
+| `/ai` | `ai/` | AI Coach modes + CV Maker | `ai/coach`, `ai/cv` |
+| `/showcase-wall` | `showcase-wall/` | Personal portfolio (public/private) + featured GitHub repos | `showcase` |
+| `/rest` | `rest/` | Break Room timer | — |
+| `/rest/games` | `rest/games/` | Games shelf (built-in + user CRUD) | localStorage (`userCatalog.ts`) |
+| `/rest/retro` | `rest/retro/` | Ambient sounds (Web Audio) + trivia | — |
+| `/rest/cookbook` | `rest/cookbook/` | Recipes (built-in + user CRUD) | localStorage |
+| `/profile` | `profile/` | Name, avatar, change password, stats, badges | `user/profile`, `auth/change-password` |
+| `/settings` | `settings/` | Appearance, reading prefs, data; admins: rooms + categories | `me/prefs`, `admin/features` |
+| `/admin` | `admin/` | Approvals, user table, permissions, bulk actions, feature flags | `admin/users`, `admin/features` |
+| `/certificates/[id]` | `certificates/[id]/` | Printable trail certificate | `certificates/generate` |
+
+Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, Notes, AI, Showcase Wall; Rest button → Break Room; avatar menu → Profile, Admin (admins), Settings, Sign out. Rooms are hidden by site feature flags.
+
+## Key workflows
+
+### Signup → approval → login
+1. `/login/signup` → `POST /api/auth/register` (email + password ≥ 4 chars; duplicate → 400).
+2. Non-admin users are created `status=PENDING` (admin emails → `ACTIVE`, `role=ADMIN`). Approval email via Resend **⚠️ Unverified** exact trigger point.
+3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED` and permissions.
+4. Login: Credentials provider checks bcrypt hash and status. JWT carries role/status/permissions.
+
+### Forgot password
+`POST /api/auth/forgot` (rate-limited by `canResendCode`, `src/lib/passwordReset.ts`) stores a `PasswordResetToken(kind=code)` and emails a 6-digit code. Without `RESEND_API_KEY` locally, the code is logged and returned as `devCode`. → `POST /api/auth/verify-code` (attempts counted) issues a `kind=session` token → `POST /api/auth/reset` sets the new hash.
+
+### Reading a manual
+- Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.
+- Reader tabs: **Full Content / Summary / Quiz & Activities**. Full Content renders `blocks[]`; if absent, `##` headings in `contentMarkdown` become blocks (`###` stay nested); pipe tables render as HTML tables; else legacy insight fields (`why`, `when`, `practical`, …).
+- Progress + custom TOC in localStorage (`hearth_manual_<…>`, `hearth_manual_custom_data_<id>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale localStorage is dropped.
+- Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights`; "review later" items surface on `/notes`.
+- Quiz: `POST /api/ai/quiz` (falls back with `fallback:true` when AI unavailable).
+- Export: PDF / DOCX / Print (`features/export.tsx`).
+
+### Editing a manual (permission-gated in UI via `useAuthz`)
+- Pencil on chapter header/catalog card → markdown toolbar editor (Summary, Full Content).
+- Block editor: Add Block (filtered by manual `allowedBlockTypes`), Add Row (1/2/3 columns), drag via @dnd-kit; incomplete blocks save as drafts.
+- TOC edit: move, merge, delete chapters; delete whole manual.
+- For builtin slugs, saves call `POST /api/manuals/chapter` which **writes `src/app/manuals/types/<slug>/part-N/chapter-M.ts` on disk** (dev-only in practice; Vercel FS is read-only). Other edits stay in localStorage.
+- AI manual generation: `POST /api/manuals/generate` requires `canUseAI` + `OPENAI_API_KEY`.
+
+### Prisma trails, streaks, badges
+`/dashboard` checkbox → `POST /api/progress/toggle` creates/deletes `Progress`; on a new calendar day `bumpStreakIfNewDay()` increments `Streak`; first completion awards `first_chapter` badge (`src/lib/trailProgressActions.ts`). Reading manuals does **not** affect streaks.
+
+### Certificates
+`/certificates/[id]` → `POST /api/certificates/generate` with `trailId` (+ `userId`) creates/reads a `TrailCertificate` with unique code. **⚠️ Unverified** whether it checks all chapters complete.
+
+### Life Lab
+Arenas: `interview, bughunt, founder, crisis, negotiation, refactor` (`life-simulator/_content/<arena>/meta.ts`, prompts in `arenaPrompts.ts`, UI `_ui/ArenaStudio.tsx`). `/api/life-lab`: generate scenario, evaluate answer → scores + XP stored in `LifeLabAttempt`, GET history. Returns 503 if AI not configured.
+
+### AI Coach / CV
+`/ai` → `POST /api/ai/coach` (mode) / `POST /api/ai/cv` (template). Uses `openAIChat()`; responds with `usedAI:false` when no key. Switching mode clears prior result.
+
+### Showcase wall
+Featured repos: `showcase-wall/_content/_registry.ts`. User items: `ShowcaseItem` via `/api/showcase` (GET/POST/PATCH/DELETE, session required), `visibility` public/private, `links` JSON, `sortOrder`.
+
+### Notes & tags
+`/api/notes` GET/POST/DELETE on `Note` (optional `trailId`, `tags` string default `general`); may award badges.
+
+### Settings, prefs, feature flags
+- Theme/accent/font size: `ThemeContext` (localStorage) + account prefs `User.prefs` via `/api/me/prefs`.
+- Site-wide flags (`SiteConfig.features`): `watchDesk, library, lifeLab, notes, aiCoach, breakRoom, cookbook, onboarding, analytics, chapterStudio` — admin-only `POST /api/admin/features`.
+
+### Admin
+`/admin` → `GET/PATCH /api/admin/users`: list users with activity, approve/reject, change role/permissions, bulk ops. Protected seed admin (`isProtectedAdminEmail`) cannot be demoted **⚠️ Unverified** exact guard.
+
+## Adding / changing content catalogs
+
+| Catalog | Where | How |
+|---|---|---|
+| Manual chapter | `manuals/types/<slug>/part-N/chapter-M.ts` | Edit inline; after add/remove run `node scripts/generate-chapter-index.mjs` |
+| Cypress/JMeter/SQL-QA catalog | `scripts/<x>-manual-data/pNN.json` | `node scripts/rebuild-<x>-manual.mjs`, regen index, bump `*_TOC_VERSION` |
+| New manual | `manuals/registry.ts` + `types/<slug>/{meta.json,toc.ts,part-0/chapter-1.ts}` | See `docs/adding-content.md` |
+| Library book | `library/_content/_registry.ts` | Add object; `status` optional |
+| Toolkit | `toolkits/_content/<id>/meta.ts` + `_registry.ts` import | |
+| Life Lab arena | `life-simulator/_content/<arena>/meta.ts` + `_registry.ts` (page switches on id) | |
+| Games / recipes | `rest/games/_content.ts`, `rest/cookbook/_content.ts` (typed arrays) | |
+| Archive item | set `status: "archived"` in its registry | Delete = remove line, move folder to `_archive/` |
