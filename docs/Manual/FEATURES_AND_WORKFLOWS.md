@@ -7,9 +7,11 @@ All routes except `/login*` require sign-in (enforced in `src/proxy.ts`). Each f
 | URL | Folder | Purpose | Main APIs |
 |---|---|---|---|
 | `/` | `src/app/page.tsx` | Marketing/home, featured Prisma trails, toolkits CTA | `/api/trails` |
-| `/login` | `src/app/login/page.tsx` | Credentials + Google sign-in; shows pending/rejected states | next-auth |
-| `/login/signup` | `login/signup/` | Request account (admin approval) | `POST /api/auth/register` |
-| `/login/forgot-password` | `login/forgot-password/` | Email 6-digit code → verify → new password | `auth/forgot`, `auth/verify-code`, `auth/reset` |
+| `/login` | `src/app/login/page.tsx` | One box for email **or phone** (or `admin`) + password; Google if configured; pending/rejected/reset notices | next-auth |
+| `/login/signup` | `login/signup/` | Request account: name, email, optional phone, password + confirm with strength meter → "Request sent" screen | `POST /api/auth/register` |
+| `/login/forgot-password` | `login/forgot-password/` | 3-step progress: email-or-phone → 6-digit code (to the account email, masked) → new password | `auth/forgot`, `auth/verify-code`, `auth/reset` |
+
+All three share `src/app/login/AuthShell.tsx` (split layout: brand panel on desktop, form card; `Field`, `PasswordField`, `Notice`, Google button, strength meter).
 | `/login/reset-password` | `login/reset-password/` | Legacy link-token page: redirects to `/login/forgot-password` | — |
 | `/dashboard` | `dashboard/` | Hub: Prisma trail progress, streak, pins, daily quote, games/recipes teasers | `user/dashboard`, `progress/toggle`, `quote/daily` |
 | `/manuals` | `manuals/page.tsx` | Manual catalog: search, categories, add manual, pin | `manuals/generate` (AI) |
@@ -38,12 +40,27 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 
 ### Signup → approval → login
 1. `/login/signup` → `POST /api/auth/register`: email validated and stored lowercase, password ≥ 8 chars (`passwordError`), name ≤ 80 chars; duplicate (any case) → 400.
-2. **Every** signup is created `role=USER`, `status=PENDING`, no permissions. Google first sign-in also creates a `PENDING` user. No email is sent at signup.
-3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED`, a role (`USER`/`EDITOR`/`MANAGER`) and/or individual permissions; `notifyUserStatus()` (`src/lib/mail.ts`) emails the user on approve/reject. Changes apply on the user's next request (JWT is refreshed from the DB each time); rejecting cuts off an active session.
+2. **Every** signup is created `role=USER`, `status=PENDING`, no permissions. Optional phone is normalized by `normalizePhone()` (`src/lib/identity.ts`) to `+<country><number>` (default country `PHONE_DEFAULT_COUNTRY_CODE`, 977) and must be unique. Google first sign-in also creates a `PENDING` user. Both send a "signup received" email, and a heads-up to `ADMIN_NOTIFY_EMAIL` if set.
+3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED`, a role (`USER`/`EDITOR`/`MANAGER`) and/or individual permissions; `notifyUserStatus()` (`src/lib/mail.ts`) emails the user on approve/reject. A role/permission change on an already-active user sends an "access updated" email. Changes apply on the user's next request (JWT is refreshed from the DB each time); rejecting cuts off an active session.
 4. Login: Credentials provider checks bcrypt hash and status. JWT carries role/status/permissions.
 
 ### Forgot password
-`POST /api/auth/forgot` (rate limits in `src/lib/passwordReset.ts`: 60 s resend cooldown, max 5 sends/hour, codes and reset sessions expire after 15 min, max 5 verify attempts, new password ≥ 8 chars) stores a `PasswordResetToken(kind=code)` and emails a 6-digit code. Without `RESEND_API_KEY` locally, the code is logged and returned as `devCode`. → `POST /api/auth/verify-code` (attempts counted) issues a `kind=session` token → `POST /api/auth/reset` sets the new hash.
+`POST /api/auth/forgot` (rate limits in `src/lib/passwordReset.ts`: 60 s resend cooldown, max 5 sends/hour, codes and reset sessions expire after 15 min, max 5 verify attempts, new password ≥ 8 chars) stores a `PasswordResetToken(kind=code)` and emails a 6-digit code. Without `RESEND_API_KEY` locally, the code is logged and returned as `devCode`. → `POST /api/auth/verify-code` (attempts counted) issues a `kind=session` token → `POST /api/auth/reset` sets the new hash. `forgot`/`verify-code` accept an email **or phone** (`findUserByIdentifier`, `src/lib/identityDb.ts`); the code always goes to the account's email and the response carries the masked `sentTo`. Reset and change-password both send a "password changed" email.
+
+### Sign-in identifiers
+The credentials provider's `email` field takes an email, a phone number or the `admin` username; `findUserByIdentifier()` resolves it (`parseIdentifier()` decides which). Phone numbers are matched on the canonical form, so `98…`, `098…`, `+977 98…` and `00977-98…` are the same account.
+
+### Account emails (`src/lib/mail.ts`)
+| Event | Email | Function |
+|---|---|---|
+| Signup (form or Google) | "We received your Hearth signup" | `sendSignupReceived` |
+| Signup (optional) | Heads-up to `ADMIN_NOTIFY_EMAIL` | `notifyAdminNewSignup` |
+| Approved / rejected | "approved" / "not approved" | `notifyUserStatus` |
+| Role/permissions changed (active user) | "Your access was updated" (lists permissions) | `notifyAccessChanged` |
+| Forgot password | 6-digit code | `sendPasswordResetCode` |
+| Password reset or changed | "Your password was changed" | `sendPasswordChanged` |
+
+Every email has a text and branded HTML body. Without `RESEND_API_KEY` it is logged (`[hearth-mail]`) instead. Emails are fire-and-forget (`sendQuietly`) so a mail outage never fails signup/approval. The `admin` username is not a mailbox and is skipped.
 
 ### Reading a manual
 - Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.

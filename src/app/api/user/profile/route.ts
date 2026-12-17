@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/identity";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { parsePermissions } from "@/lib/permissions";
@@ -41,6 +42,7 @@ export async function GET() {
         id: user.id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
         image: user.image,
         role: user.role,
         status: user.status,
@@ -64,11 +66,23 @@ export async function PATCH(req: Request) {
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     const body = await req.json();
-    const data: { name?: string; image?: string } = {};
+    const data: { name?: string; image?: string; phone?: string | null } = {};
+    if (typeof body.phone === "string") {
+      if (!body.phone.trim()) data.phone = null;
+      else {
+        const phone = normalizePhone(body.phone);
+        if (!phone) return NextResponse.json({ error: "Enter a valid phone number." }, { status: 400 });
+        const taken = await prisma.user.findUnique({ where: { phone } });
+        if (taken && taken.id !== userId) {
+          return NextResponse.json({ error: "That phone number is already used by another account." }, { status: 400 });
+        }
+        data.phone = phone;
+      }
+    }
     if (typeof body.name === "string" && body.name.trim()) data.name = body.name.trim().slice(0, 80);
     if (typeof body.image === "string") data.image = body.image.trim().slice(0, 500);
     const user = await prisma.user.update({ where: { id: userId }, data });
-    return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, image: user.image } });
+    return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, phone: user.phone, image: user.image } });
   } catch (error) {
     console.error("Profile update error:", error);
     return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });

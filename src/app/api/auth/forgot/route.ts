@@ -3,6 +3,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { purgeExpiredResetTokens, sendPasswordResetCode } from "@/lib/mail";
+import { findUserByIdentifier } from "@/lib/identityDb";
+import { isDeliverableEmail, maskEmail } from "@/lib/identity";
 import {
   CODE_TTL_MS,
   canResendCode,
@@ -14,7 +16,9 @@ export async function POST(req: Request) {
   let email = "";
   try {
     const body = await req.json();
-    email = typeof body?.email === "string" ? body.email.trim() : "";
+    // `email` may also be a phone number; `identifier` is accepted as an alias.
+    const raw = typeof body?.identifier === "string" ? body.identifier : body?.email;
+    email = typeof raw === "string" ? raw.trim() : "";
   } catch {
     return NextResponse.json({ error: "Expected JSON { email }" }, { status: 400 });
   }
@@ -22,18 +26,14 @@ export async function POST(req: Request) {
   // ponytail: same generic reply whether or not the account exists (no email enumeration).
   const generic = {
     ok: true,
-    message: "If that account exists, we sent a verification code to its email.",
+    message: "If that account exists, we sent a verification code to the email on it.",
   };
 
   if (!email) return NextResponse.json(generic);
 
   await purgeExpiredResetTokens();
-  const user =
-    (await prisma.user.findUnique({ where: { email } })) ||
-    (email !== email.toLowerCase()
-      ? await prisma.user.findUnique({ where: { email: email.toLowerCase() } })
-      : null);
-  if (!user) return NextResponse.json(generic);
+  const user = await findUserByIdentifier(email);
+  if (!user || !isDeliverableEmail(user.email)) return NextResponse.json(generic);
 
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
   const recent = await prisma.passwordResetToken.findMany({
@@ -68,8 +68,9 @@ export async function POST(req: Request) {
 
   const mailed = await sendPasswordResetCode(user.email, code);
 
+  const sentTo = maskEmail(user.email);
   if (!mailed.sent && process.env.NODE_ENV !== "production") {
-    return NextResponse.json({ ...generic, devCode: code });
+    return NextResponse.json({ ...generic, sentTo, devCode: code });
   }
   if (!mailed.sent) {
     return NextResponse.json(
@@ -77,5 +78,5 @@ export async function POST(req: Request) {
       { status: 503 }
     );
   }
-  return NextResponse.json(generic);
+  return NextResponse.json({ ...generic, sentTo });
 }

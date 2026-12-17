@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { passwordError } from "@/lib/passwordReset";
+import { sendPasswordChanged, sendQuietly } from "@/lib/mail";
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
     where: { id: user.id },
     data: { passwordHash: await bcrypt.hash(next, 10), mustChangePassword: false },
   });
+  sendQuietly(sendPasswordChanged(user.email));
 
   return NextResponse.json({ ok: true });
 }

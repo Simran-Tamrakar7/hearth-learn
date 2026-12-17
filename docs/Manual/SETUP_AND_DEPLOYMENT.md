@@ -23,8 +23,10 @@ npm run dev             # http://localhost:3000
 | `SEED_ADMIN_PASSWORD` | no | Overrides the `admin` account's initial password (8+ chars). Default is `admin` (owner decision). On Vercel the DB resets on cold start, so the account is recreated with this value each time |
 | `NEXTAUTH_URL` | yes in prod | Base URL; also used in email links |
 | `OPENAI_API_KEY` | for AI | Coach, CV, quiz, Life Lab, manual generation |
-| `RESEND_API_KEY` | prod | Approval + reset emails. Locally without it reset codes are logged/returned as `devCode` |
-| `EMAIL_FROM` | no | From header |
+| `RESEND_API_KEY` | prod | All account emails (signup received, approved/rejected, access updated, reset code, password changed). Without it emails are only logged; locally reset codes are also returned as `devCode`. In production the reset page then fails with 503 |
+| `EMAIL_FROM` | no | From header. Must be a domain verified in Resend, otherwise Resend only delivers to your own address |
+| `ADMIN_NOTIFY_EMAIL` | no | A real inbox that gets a heads-up for each new signup (the `admin` username has no mailbox) |
+| `PHONE_DEFAULT_COUNTRY_CODE` | no | Country code added to phone numbers typed without one. Default `977` (Nepal). The UI hint text says +977 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | Google button hidden unless both set. Redirect URI: `{NEXTAUTH_URL}/api/auth/callback/google` |
 
 Minimal local `.env`:

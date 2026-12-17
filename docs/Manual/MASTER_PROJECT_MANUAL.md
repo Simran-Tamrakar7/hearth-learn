@@ -52,7 +52,8 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 | Add/hide a manual | `src/app/manuals/registry.ts` (`MANUALS`, `KEPT_BUILTIN_SLUGS`) |
 | Manual reader UI | `src/app/manuals/[slug]/page.tsx` (2.6k lines), `features/reader.tsx` |
 | Content blocks | `src/app/manuals/features/blocks/*` |
-| Auth / login | `src/lib/auth.ts`, `src/proxy.ts`, `src/app/login/*` |
+| Auth / login | `src/lib/auth.ts`, `src/proxy.ts`, `src/app/login/*` (shared UI `login/AuthShell.tsx`), identifiers `src/lib/identity.ts` + `identityDb.ts` |
+| Account emails | `src/lib/mail.ts` |
 | Roles / permissions | `src/lib/permissions.ts`, `src/lib/roles.ts`, `src/lib/useAuthz.ts` |
 | DB schema | `prisma/schema.prisma`, `prisma/seed.ts` |
 | API route | `src/app/api/<path>/route.ts` |

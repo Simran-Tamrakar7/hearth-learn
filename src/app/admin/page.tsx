@@ -9,6 +9,7 @@ type UserRow = {
   id: string;
   name: string | null;
   email: string;
+  phone?: string | null;
   image: string | null;
   role: string;
   status: string;
@@ -69,6 +70,7 @@ export default function AdminPage() {
       return (
         (u.name || "").toLowerCase().includes(needle) ||
         u.email.toLowerCase().includes(needle) ||
+        (u.phone || "").includes(needle) ||
         u.role.toLowerCase().includes(needle)
       );
     });
@@ -256,7 +258,7 @@ function UserDetail({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-serif-display text-2xl font-semibold">{user.name || user.email}</h2>
-          <p className="text-sm text-[#8A9B95]">{user.email} · {user.role} · {statusLabel(user.status)}</p>
+          <p className="text-sm text-[#8A9B95]">{user.email}{user.phone ? ` · ${user.phone}` : ""} · {user.role} · {statusLabel(user.status)}</p>
         </div>
         <button type="button" className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#E7E0D3]" onClick={onClose}>
           Close

@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { purgeExpiredResetTokens } from "@/lib/mail";
+import { purgeExpiredResetTokens, sendPasswordChanged, sendQuietly } from "@/lib/mail";
 import { passwordError } from "@/lib/passwordReset";
 
 export async function POST(req: Request) {
@@ -47,6 +47,7 @@ export async function POST(req: Request) {
     },
   });
   await prisma.passwordResetToken.deleteMany({ where: { email: row.email } });
+  sendQuietly(sendPasswordChanged(user.email));
 
   return NextResponse.json({ ok: true });
 }

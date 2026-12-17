@@ -16,6 +16,8 @@ import {
   stringifyPermissions,
 } from "@/lib/permissions";
 import { authSecret, seedAdminPassword } from "@/lib/authSecret";
+import { findUserByIdentifier } from "@/lib/identityDb";
+import { notifyAdminNewSignup, sendQuietly, sendSignupReceived } from "@/lib/mail";
 
 export async function ensureSeedAdmin() {
   // Drop any leftover first-login password gates (change password from Profile instead).
@@ -100,18 +102,16 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         try {
           if (!credentials?.email || !credentials?.password) {
-            throw new Error("Email and password are required");
+            throw new Error("Enter your email or phone number and your password");
           }
 
           await ensureSeedAdmin();
 
-          const email = credentials.email.trim();
-          const user =
-            (await prisma.user.findUnique({ where: { email } })) ??
-            (await prisma.user.findUnique({ where: { email: email.toLowerCase() } }));
+          // `email` field carries whatever was typed: email, phone number or the `admin` username.
+          const user = await findUserByIdentifier(credentials.email);
 
           if (!user || !user.passwordHash) {
-            throw new Error("No account found with this email");
+            throw new Error("No account found with that email or phone number");
           }
 
           const isValid = await bcrypt.compare(credentials.password, user.passwordHash);
@@ -171,6 +171,10 @@ export const authOptions: NextAuthOptions = {
             permissions: stringifyPermissions(admin ? ADMIN_PERMISSIONS : VIEWER_PERMISSIONS),
           },
         });
+        if (!admin) {
+          sendQuietly(sendSignupReceived(dbUser.email, dbUser.name));
+          sendQuietly(notifyAdminNewSignup(dbUser));
+        }
       }
       if (dbUser.status === STATUS_PENDING) return "/login?pending=1";
       if (dbUser.status === STATUS_REJECTED) return "/login?rejected=1";

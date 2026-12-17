@@ -17,14 +17,17 @@ login() { # jar email password
 }
 J='Content-Type: application/json'
 U="smoke$RANDOM@example.com"; P="longpassword1"
+PH=$(printf "98%08d" $(( (RANDOM*32768+RANDOM) % 100000000 )))  # local Nepali-style number
 
 check "signed-out API is JSON 401" 401 "$(code "$B/api/notes")"
 check "signed-out page redirects" 307 "$(code "$B/dashboard")"
 check "signup short password" 400 "$(code -X POST -H "$J" -d "{\"email\":\"$U\",\"password\":\"abc\"}" "$B/api/auth/register")"
 check "signup bad email" 400 "$(code -X POST -H "$J" -d "{\"email\":\"nope\",\"password\":\"$P\"}" "$B/api/auth/register")"
-check "signup ok" 201 "$(code -X POST -H "$J" -d "{\"email\":\"$U\",\"password\":\"$P\",\"name\":\"Smoke\"}" "$B/api/auth/register")"
+check "signup bad phone" 400 "$(code -X POST -H "$J" -d "{\"email\":\"$U\",\"password\":\"$P\",\"phone\":\"12ab\"}" "$B/api/auth/register")"
+check "signup ok (with phone)" 201 "$(code -X POST -H "$J" -d "{\"email\":\"$U\",\"password\":\"$P\",\"name\":\"Smoke\",\"phone\":\"$PH\"}" "$B/api/auth/register")"
 grep -q '"pending":true' "$D/body" && check "signup is pending" yes yes || check "signup is pending" yes no
 check "signup duplicate (case)" 400 "$(code -X POST -H "$J" -d "{\"email\":\"$(echo $U | tr a-z A-Z)\",\"password\":\"$P\"}" "$B/api/auth/register")"
+check "signup duplicate phone (+977 form)" 400 "$(code -X POST -H "$J" -d "{\"email\":\"x$U\",\"password\":\"$P\",\"phone\":\"+977 $PH\"}" "$B/api/auth/register")"
 check "signup as admin username" 400 "$(code -X POST -H "$J" -d "{\"email\":\"admin\",\"password\":\"$P\"}" "$B/api/auth/register")"
 
 S=$(login "$D/user" "$U" "$P"); echo "$S" | grep -q '"email"' && check "pending user cannot sign in" no yes || check "pending user cannot sign in" no no
@@ -39,6 +42,14 @@ ADMIN_ID=$(curl -s -b "$D/admin" "$B/api/auth/session" | sed -E 's/.*"id":"([^"]
 check "admin cannot be downgraded" 400 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$ADMIN_ID\",\"role\":\"USER\"}" "$B/api/admin/users")"
 
 S=$(login "$D/user" "$U" "$P"); echo "$S" | grep -q '"status":"ACTIVE"' && check "approved user signs in" yes yes || check "approved user signs in" yes "no:$S"
+S=$(login "$D/phone" "$PH" "$P"); echo "$S" | grep -q "\"email\":\"$U\"" && check "sign in with phone number" yes yes || check "sign in with phone number" yes "no:$S"
+S=$(login "$D/phone" "+977-$PH" "$P"); echo "$S" | grep -q "\"email\":\"$U\"" && check "sign in with +977 phone" yes yes || check "sign in with +977 phone" yes "no:$S"
+S=$(login "$D/phone" "$PH" "wrongpassword"); echo "$S" | grep -q '"email"' && check "phone + wrong password refused" no yes || check "phone + wrong password refused" no no
+check "forgot by phone" 200 "$(code -X POST -H "$J" -d "{\"email\":\"$PH\"}" "$B/api/auth/forgot")"
+grep -q '"sentTo":"s' "$D/body" && check "forgot shows masked email" yes yes || check "forgot shows masked email" yes no
+grep -q "$U" "$D/body" && check "forgot never reveals full email" no yes || check "forgot never reveals full email" no no
+check "forgot unknown phone is generic" 200 "$(code -X POST -H "$J" -d '{"email":"9800000001"}' "$B/api/auth/forgot")"
+grep -q 'sentTo' "$D/body" && check "unknown phone: no sentTo" no yes || check "unknown phone: no sentTo" no no
 check "user blocked from admin API" 403 "$(code -b "$D/user" "$B/api/admin/users")"
 check "user blocked from openapi" 403 "$(code -b "$D/user" "$B/api/openapi")"
 check "user redirected from /admin" 307 "$(code -b "$D/user" "$B/admin")"

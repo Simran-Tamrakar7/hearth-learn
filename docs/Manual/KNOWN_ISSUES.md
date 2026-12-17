@@ -42,6 +42,7 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - Highlights: a user can no longer overwrite another user's highlight by reusing its id.
 - Certificates require 100 % trail completion; codes use `crypto.randomUUID()` and the current year.
 - Signup: 8-char minimum (same as reset), email format check, lowercase storage, name capped at 80 chars.
+- Sign-in by phone number added; account emails now cover signup, approval, access changes and password changes (previously only approval and reset code).
 - Proxy returns JSON 401/403 for `/api/*` and also blocks non-admins from `/api/admin/*`.
 - `/api/settings` reset no longer crashes when a user has no streak row.
 - `DATABASE_URL` with a Windows absolute path (`file:C:/…`) was wrongly treated as relative (SQLITE_CANTOPEN); `databaseUrl.check.ts` now passes on Windows.
@@ -52,3 +53,8 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 ## Accepted risks (owner decisions)
 - 🔴 The single admin account uses the well-known password `admin` by default. On Vercel the database resets on cold start, so a changed password does not survive — set `SEED_ADMIN_PASSWORD` in Vercel to avoid a guessable admin on the public site.
 - 🟡 Pages of switched-off rooms still open by direct URL; their APIs refuse. Library, Break Room and Cookbook are client-only, so their flags only hide the menu entries.
+
+## Phone sign-in and email limits
+- **No SMS.** Phone numbers are only a sign-in identifier; reset codes always go to the account's email. Phone ownership is not verified, so a user can type any free number. Adding SMS needs a provider (e.g. Twilio/Sparrow SMS) — not built.
+- **Email on Vercel needs `RESEND_API_KEY` and a verified `EMAIL_FROM` domain.** Without them no email is delivered and forgot-password returns 503 in production.
+- The UI hint says "+977"; if `PHONE_DEFAULT_COUNTRY_CODE` is changed the hint text in `login/page.tsx` and `login/signup/page.tsx` must be updated too (the client parser always uses 977 because that env var isn't exposed to the browser).
