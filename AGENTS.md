@@ -7,3 +7,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# Hearth Learn — AI assistant entry point
+
+The project knowledge base is **`docs/Manual/`**. Read it before inspecting code:
+
+1. `docs/Manual/MASTER_PROJECT_MANUAL.md` — overview + "I want to…" → file table
+2. `docs/Manual/AI_INSTRUCTIONS.md` — rules, conventions, recipes
+3. Then only the topic you need: `ARCHITECTURE.md`, `FEATURES_AND_WORKFLOWS.md`, `DATABASE_AND_API.md`, `SETUP_AND_DEPLOYMENT.md`, `TESTING_GUIDE.md`, `KNOWN_ISSUES.md`
+
+Key rules: Next.js 16 (auth gate in `src/proxy.ts`); never rename manual slugs/chapter ids/localStorage keys; chapter files import only the `ChapterRecord` type; no secrets in commits; update `docs/Manual/` whenever documented behaviour changes.
