@@ -1,17 +1,11 @@
 # Known Issues and Limitations
 
-Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by code reading on 2026-12-17; none fixed in this documentation pass.
+Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by code reading on 2026-12-17. Fixed items are listed at the end.
 
 ## Security / data
-- 🔴 **`POST /api/manuals/chapter` has no auth/permission check** in the handler and writes TypeScript files under `src/app/manuals/types/<slug>/`. Proxy requires a JWT, but any signed-in user (even without `canEdit`) could overwrite chapter source in a writable environment. Path is regex-validated and escape-checked. Fix: add `requirePermission("canEdit")`.
-- 🔴 **Hardcoded fallback `NEXTAUTH_SECRET`** in `src/proxy.ts` (and auth). If env is unset, JWTs are signed with a public value. Always set `NEXTAUTH_SECRET` in every environment.
 - 🔴 **Production DB is ephemeral**: SQLite copied to `/tmp` on Vercel — users, notes, approvals are per-instance and lost on cold start/redeploy.
-- 🟠 **Demo-user fallback** (`resolveActorUserId`) on mutating routes (`notes`, `progress/toggle`, `certificates/generate`, `chapters/*`, `settings`): without a session, writes go to the shared demo account. Mitigated by proxy JWT requirement; still fragile.
-- 🟠 `certificates/generate` issues a certificate for any trail without checking completion; uses `Math.random()` codes and a hardcoded `2026` in the code format.
-- 🟠 Inconsistent password rules: signup accepts 4 characters (`auth/register`) but reset requires 8 (`MIN_PASSWORD_LENGTH` in `passwordReset.ts`).
 
 ## Functional
-- 🟠 Unauthenticated `/api/*` calls are redirected to `/login` (HTML) by `src/proxy.ts` instead of returning JSON 401, so client `fetch` gets a confusing response.
 - 🟡 Site flags `watchDesk`, `onboarding`, `analytics`, `chapterStudio` are defined but not consumed anywhere.
 - 🟠 Prisma trail slugs don't match manual slugs; `/trails/[slug]` redirects to `/manuals/[slug]` → trail links from dashboard can 404.
 - 🟠 `/api/settings` exists but the `/settings` page doesn't call it (settings use ThemeContext + `/api/me/prefs`).
@@ -20,6 +14,7 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🟠 Library has no in-app reader; Prisma `Book/ReadingProgress/Bookmark/Highlight` models are unused.
 - 🟠 `src/app/manuals/[slug]/page.tsx` is ~2,600 lines — high regression risk; change surgically.
 - 🟡 `npm run build` uses POSIX `export` — fails in Windows cmd/PowerShell.
+- 🟡 `src/lib/databaseUrl.check.ts` fails on Windows (path separator assertions); passes logic on POSIX only — pre-existing.
 - 🟡 `package.json` has no `prisma.seed` entry, so `npx prisma db seed` cannot run; use `npx tsx prisma/seed.ts`.
 
 ## Stale documentation (older `docs/`)
@@ -34,3 +29,19 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - `src/lib/_unused/*` (realBooks, bookParser, playwrightData) — not imported.
 - `src/app/manuals/archive/testing-levels.js` — orphan.
 - `public/guides/testing-types.html` — not in the reader path.
+
+## Fixed (branch `fix/auth-hardening`, 2026-12-17)
+- `POST /api/manuals/chapter` now requires `canEdit`.
+- Hardcoded `NEXTAUTH_SECRET` fallback removed for production (`src/lib/authSecret.ts`); missing secret = sign-in disabled.
+- Protected `admin` account no longer gets a default password in production (`SEED_ADMIN_PASSWORD`).
+- Self-signup can no longer claim admin via `ADMIN_EMAIL` (previously anyone registering that address first became an active admin).
+- Demo-user fallback removed: all user-data APIs require an `ACTIVE` session and only touch that user's rows.
+- `requireSessionUser()` now accepts only status `ACTIVE` (was "not PENDING/REJECTED").
+- Highlights: a user can no longer overwrite another user's highlight by reusing its id.
+- Certificates require 100 % trail completion; codes use `crypto.randomUUID()` and the current year.
+- Signup: 8-char minimum (same as reset), email format check, lowercase storage, name capped at 80 chars.
+- Proxy returns JSON 401/403 for `/api/*` and also blocks non-admins from `/api/admin/*`.
+- `/api/settings` reset no longer crashes when a user has no streak row.
+
+## Still open (needs a product decision)
+- AI endpoints (`ai/coach`, `ai/cv`, `ai/quiz`, `life-lab`) only need an active session; `canUseAI` gates manual generation only. Site room flags (`aiCoach`, `lifeLab`, …) hide UI but are not enforced by the APIs.

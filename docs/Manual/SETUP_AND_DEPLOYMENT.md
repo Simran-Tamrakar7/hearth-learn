@@ -19,7 +19,8 @@ npm run dev             # http://localhost:3000
 | Var | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | no | Default `file:./dev.db`; on Vercel `file:/tmp/hearth.db` |
-| `NEXTAUTH_SECRET` | yes in prod | JWT signing. A hardcoded fallback exists in code — always set this |
+| `NEXTAUTH_SECRET` | **yes in prod** | JWT signing. If unset in production, sign-in is disabled (fail closed). Locally a dev-only value is used |
+| `SEED_ADMIN_PASSWORD` | prod, to use `admin` login | Password (8+ chars) for the protected `admin` account when it is created. Production has no default; on Vercel the DB resets on cold start, so the account is recreated with this value |
 | `NEXTAUTH_URL` | yes in prod | Base URL; also used in email links |
 | `ADMIN_EMAIL` | no | Extra email auto-promoted to admin |
 | `OPENAI_API_KEY` | for AI | Coach, CV, quiz, Life Lab, manual generation |
@@ -58,6 +59,8 @@ NEXTAUTH_SECRET="<any long random string>"
 | Forgot-password never arrives | `RESEND_API_KEY` / `EMAIL_FROM` domain not configured |
 | AI returns fallback / 503 | `OPENAI_API_KEY` missing, or user lacks `canUseAI` |
 | Login loops to `/login?pending=1` | Account `PENDING` — approve in `/admin` |
+| Nobody can sign in on production | `NEXTAUTH_SECRET` missing in Vercel env |
+| `admin` can't sign in on production | Set `SEED_ADMIN_PASSWORD` (8+ chars) and redeploy |
 | Stale manual TOC after catalog change | Bump the manual's `*_TOC_VERSION` |
 | `npm run build` fails on Windows cmd | Use Git Bash/WSL (POSIX `export`) |
 | TS build error `contentMarkdown` missing | Chapter records require `contentMarkdown` on the topic-block path |

@@ -35,20 +35,21 @@ Conventions inside `src/app`:
 1. **`src/proxy.ts`** runs on every non-static path:
    - Redirects legacy `/signup`, `/forgot-password`, `/reset-password` → `/login/...`.
    - Public: `/login*`, `/api/auth*`. Signed-in users hitting sign-in pages go to `/dashboard`.
-   - No JWT → redirect `/login?callbackUrl=<path>` (this includes `/api/*`: unauthenticated API calls get a redirect to the login page, not a JSON 401).
-   - `token.status` ≠ `ACTIVE` → `/login?pending=1` or `?rejected=1`.
-   - `/admin*` with role ≠ `ADMIN` → `/dashboard?unauthorized=1`.
+   - No JWT → pages redirect to `/login?callbackUrl=<path>`; `/api/*` returns JSON **401**.
+   - `token.status` ≠ `ACTIVE` → pages go to `/login?pending=1` or `?rejected=1`; APIs return JSON **403**.
+   - `/admin*` or `/api/admin*` with role ≠ `ADMIN` → page redirect `/dashboard?unauthorized=1`, API **403**.
+   - Secret comes from `authSecret()` (`src/lib/authSecret.ts`). In production a missing `NEXTAUTH_SECRET` means nobody is signed in (fail closed); locally a dev-only value is used.
 2. Page (mostly client components) fetches `/api/*`.
 3. Route handler resolves the user with one of:
-   - `resolveActorUserId()` (`src/lib/apiSession.ts`) — session, else **demo user** `demo@hearth.study` fallback (opt-out with `allowDemo:false`).
-   - `requireSessionUser()` — active session only.
+   - `requireSessionUser()` / `resolveActorUserId()` (`src/lib/apiSession.ts`) — signed-in user with status `ACTIVE` only. There is **no demo-user fallback**: every row is written for, and read by, its owner.
    - `requireAdmin()` / `requirePermission(key)` (`src/lib/roles.ts`).
 4. Prisma client singleton `src/lib/prisma.ts`; DB URL resolved by `src/lib/databaseUrl.ts`.
 
 ## Auth & authorization
 
 - `src/lib/auth.ts`: JWT strategy, custom pages under `/login`. Credentials provider (bcrypt) rejects PENDING/REJECTED. Google provider only registered when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; new Google users are created `PENDING` unless admin email.
-- Admin emails: seed account `admin` plus optional `ADMIN_EMAIL` env (`permissions.ts:adminEmails`). Admin emails are auto-promoted on login.
+- Admin emails: seed account `admin` plus optional `ADMIN_EMAIL` env (`permissions.ts:adminEmails`). Self-signup **never** grants admin: an `ADMIN_EMAIL` signup starts `PENDING` and is promoted on its first approved login. Google sign-in with an admin email is trusted (Google verifies the address).
+- Seed admin password: `SEED_ADMIN_PASSWORD` (8+ chars) when the account is first created; production has no default, so password login for `admin` is off until it is set. Local dev keeps a dev default (see `src/lib/authSecret.ts`).
 - Roles: `ADMIN` | `USER`. Status: `PENDING` | `ACTIVE` | `REJECTED`.
 - Granular permissions (JSON on `User.permissions`): `canCreate, canEdit, canDelete, canMerge, canReorder, canUseAI`. Admin = all true. Client hook: `src/lib/useAuthz.ts`; kebab-menu helper `kebabItemsFor()`.
 - Session carries `role`, `status`, `permissions` (see `src/types/next-auth.d.ts`).

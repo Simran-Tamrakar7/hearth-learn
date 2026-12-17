@@ -34,6 +34,7 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 
 | File | Read when you need… |
 |---|---|
+| [USER_MANUAL.md](./USER_MANUAL.md) | End-user guide: accounts, every room, admin approvals and permissions |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Folder map, components, auth gate, data flow |
 | [FEATURES_AND_WORKFLOWS.md](./FEATURES_AND_WORKFLOWS.md) | Every route/page, what it does, which files control it |
 | [DATABASE_AND_API.md](./DATABASE_AND_API.md) | Prisma models, relations, every `/api/*` route |
@@ -67,4 +68,8 @@ Production: `https://hearth-learn.vercel.app` (Vercel). Package name: `hearth-ap
 
 ## 7. Maintenance rule
 
-Any change to documented behaviour (routes, models, env vars, permissions, content pipeline, scripts) must update the matching file in `docs/Manual/` in the same change, including **why** it changed.
+Every change must update `docs/Manual/` in the same commit/PR:
+- Developer-facing change (routes, models, env vars, permissions, content pipeline, scripts) → the matching technical file.
+- Anything a user sees or can do → `USER_MANUAL.md`.
+- Bug fixed or found → `KNOWN_ISSUES.md`.
+State **why** it changed. A PR that changes behaviour without a docs update is incomplete.

@@ -55,6 +55,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "chapterId and text are required." }, { status: 400 });
     }
 
+    const owner = await prisma.manualHighlight.findUnique({ where: { id }, select: { userId: true } });
+    if (owner && owner.userId !== userId) {
+      return NextResponse.json({ error: "Highlight not found." }, { status: 404 });
+    }
     const reviewLater = body.reviewLater === true;
     const reviewAt = reviewLater
       ? new Date(Date.now() + 1000 * 60 * 60 * 24)

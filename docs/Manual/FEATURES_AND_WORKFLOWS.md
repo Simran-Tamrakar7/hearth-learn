@@ -36,8 +36,8 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 ## Key workflows
 
 ### Signup → approval → login
-1. `/login/signup` → `POST /api/auth/register` (email + password ≥ 4 chars; duplicate → 400).
-2. Non-admin users are created `status=PENDING` (admin emails → `ACTIVE`, `role=ADMIN`). No email is sent at signup.
+1. `/login/signup` → `POST /api/auth/register`: email validated and stored lowercase, password ≥ 8 chars (`passwordError`), name ≤ 80 chars; duplicate (any case) → 400.
+2. **Every** self-signup is created `role=USER`, `status=PENDING`, no permissions — including `ADMIN_EMAIL`, which is promoted to admin on its first approved login. No email is sent at signup.
 3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED` and permissions, and `notifyUserStatus()` (`src/lib/mail.ts`) emails the user.
 4. Login: Credentials provider checks bcrypt hash and status. JWT carries role/status/permissions.
 
@@ -48,7 +48,7 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 - Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.
 - Reader tabs: **Full Content / Summary / Quiz & Activities**. Full Content renders `blocks[]`; if absent, `##` headings in `contentMarkdown` become blocks (`###` stay nested); pipe tables render as HTML tables; else legacy insight fields (`why`, `when`, `practical`, …).
 - Progress + custom TOC in localStorage (`hearth_manual_<…>`, `hearth_manual_custom_data_<id>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale localStorage is dropped.
-- Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights`; "review later" items surface on `/notes`.
+- Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights` (a user can only create/update/delete their own ids); "review later" items surface on `/notes`.
 - Quiz: `POST /api/ai/quiz` (falls back with `fallback:true` when AI unavailable).
 - Export: PDF / DOCX / Print (`features/export.tsx`).
 
@@ -56,14 +56,14 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 - Pencil on chapter header/catalog card → markdown toolbar editor (Summary, Full Content).
 - Block editor: Add Block (filtered by manual `allowedBlockTypes`), Add Row (1/2/3 columns), drag via @dnd-kit; incomplete blocks save as drafts.
 - TOC edit: move, merge, delete chapters; delete whole manual.
-- For builtin slugs, saves call `POST /api/manuals/chapter` which **writes `src/app/manuals/types/<slug>/part-N/chapter-M.ts` on disk** (dev-only in practice; Vercel FS is read-only). Other edits stay in localStorage.
+- For builtin slugs, saves call `POST /api/manuals/chapter` (requires `canEdit`) which **writes `src/app/manuals/types/<slug>/part-N/chapter-M.ts` on disk** (dev-only in practice; Vercel FS is read-only). Other edits stay in localStorage.
 - AI manual generation: `POST /api/manuals/generate` requires `canUseAI` + `OPENAI_API_KEY`.
 
 ### Prisma trails, streaks, badges
 `/dashboard` checkbox → `POST /api/progress/toggle` creates/deletes `Progress`; on a new calendar day `bumpStreakIfNewDay()` increments `Streak`; first completion awards `first_chapter` badge (`src/lib/trailProgressActions.ts`). Reading manuals does **not** affect streaks.
 
 ### Certificates
-`/certificates/[id]` → `POST /api/certificates/generate` with `{ trailId }`. User comes from the session (demo fallback). Returns the existing `TrailCertificate` or creates one with code `HEARTH-CERT-2026-XXXXXX`. It does **not** check that the trail is complete.
+`/certificates/[id]` → `POST /api/certificates/generate` with `{ trailId }`. User comes from the session. Returns the existing `TrailCertificate`, or — only if the user has completed **every** chapter of that trail — creates one with code `HEARTH-CERT-<year>-<8 hex>` (crypto random). Otherwise 403.
 
 ### Life Lab
 Arenas: `interview, bughunt, founder, crisis, negotiation, refactor` (`life-simulator/_content/<arena>/meta.ts`, prompts in `arenaPrompts.ts`, UI `_ui/ArenaStudio.tsx`). `/api/life-lab`: generate scenario, evaluate answer → scores + XP stored in `LifeLabAttempt`, GET history. Returns 503 if AI not configured.

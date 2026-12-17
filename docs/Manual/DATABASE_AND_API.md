@@ -48,7 +48,7 @@ All child relations `onDelete: Cascade` unless noted.
 
 ## API reference
 
-Auth column: **demo** = `resolveActorUserId()` (session or demo-user fallback), **session** = `requireSessionUser()`/`getServerSession`, **admin** = `requireAdmin()`, **perm:X** = `requirePermission(X)`, **public** = no check in handler (proxy still requires a JWT except `/api/auth/*`).
+Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`resolveActorUserId()` (no demo fallback; data always scoped to that user), **admin** = `requireAdmin()`, **perm:X** = `requirePermission(X)`, **public** = no check in handler (proxy still requires a JWT except `/api/auth/*`).
 
 | Route | Methods | Auth | Models / deps | Used by |
 |---|---|---|---|---|
@@ -59,25 +59,25 @@ Auth column: **demo** = `resolveActorUserId()` (session or demo-user fallback), 
 | `auth/reset` | POST | public (session token) | PasswordResetToken, User | forgot/reset |
 | `auth/change-password` | POST | session | User | `/profile` |
 | `user/profile` | GET, PATCH | session | User, Streak, Badge, Progress | `/profile` |
-| `user/dashboard` | GET | demo | User, Trail | `/dashboard` |
-| `trails` | GET | demo | Trail, Progress | pickers, home |
-| `trails/[slug]` | GET | demo | Trail, Progress | trail JSON |
-| `progress/toggle` | POST | demo | Progress, Streak, Badge | dashboard |
-| `certificates/generate` | POST (`{trailId}`) | demo | TrailCertificate | `/certificates/[id]` |
-| `notes` | GET, POST, DELETE | demo | Note, Badge | `/notes`, `/tags` |
-| `chapters/feedback` | POST | demo | ChapterFeedback | reader |
-| `chapters/margin-notes` | GET, POST | demo | ChapterMarginNote | reader |
+| `user/dashboard` | GET | session | User, Trail | `/dashboard` |
+| `trails` | GET | session | Trail, Progress | pickers, home |
+| `trails/[slug]` | GET | session | Trail, Progress | trail JSON |
+| `progress/toggle` | POST | session | Progress, Streak, Badge | dashboard |
+| `certificates/generate` | POST (`{trailId}`) | session; trail must be 100 % complete | TrailCertificate, Progress | `/certificates/[id]` |
+| `notes` | GET, POST, DELETE | session | Note, Badge | `/notes`, `/tags` |
+| `chapters/feedback` | POST | session | ChapterFeedback | reader |
+| `chapters/margin-notes` | GET, POST | session | ChapterMarginNote | reader |
 | `highlights` | GET (`?due=1`), POST, DELETE | session | ManualHighlight | reader, notes |
 | `showcase` | GET, POST, PATCH, DELETE | session | ShowcaseItem | `/showcase-wall` |
 | `me/prefs` | GET, POST | session | User.prefs, SiteConfig | settings, reader |
-| `settings` | GET, POST | demo | User, Note, Progress, … | **not called by UI** |
+| `settings` | GET, POST | session | User, Note, Progress, … | **not called by UI** |
 | `quote/daily` | GET | public | static | dashboard |
 | `ai/coach` | POST | session | OpenAI | `/ai` |
 | `ai/cv` | POST | session | OpenAI | `/ai` |
 | `ai/quiz` | POST | session | OpenAI (fallback) | reader |
 | `life-lab` | GET, POST | session | LifeLabAttempt, OpenAI | `/life-simulator` |
 | `manuals/generate` | POST | perm:canUseAI | OpenAI | manuals catalog |
-| `manuals/chapter` | POST | **none** | writes TS file to disk | chapter editor (`chapterDisk.ts`) |
+| `manuals/chapter` | POST | perm:canEdit | writes TS file to disk | chapter editor (`chapterDisk.ts`) |
 | `admin/users` | GET, PATCH | admin | User | `/admin` |
 | `admin/features` | GET, POST | admin | SiteConfig | `/admin`, `/settings` |
 
@@ -85,7 +85,8 @@ Auth column: **demo** = `resolveActorUserId()` (session or demo-user fallback), 
 
 ### Conventions for routes
 - Return `NextResponse.json(...)` with explicit status (400 validation, 401 unauthenticated, 403 forbidden, 503 AI unavailable).
-- Mutating endpoints should use `requireSessionUser()` or `resolveActorUserId({ allowDemo: false })`, not the demo fallback.
+- Every user-data endpoint uses `requireSessionUser()` and filters/writes with `userId` from the session — never from the request body. When the client supplies a record id (e.g. highlights), check ownership before updating.
+- Unauthenticated `/api/*` calls are answered by `src/proxy.ts` with JSON 401/403 before reaching the handler.
 - AI: call `openAIChat()` in `src/lib/openai.ts`; handle `usedAI:false`.
 
 ## Integrations

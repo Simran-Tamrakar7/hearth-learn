@@ -18,6 +18,7 @@ node --experimental-strip-types src/lib/passwordReset.check.ts
 node --experimental-strip-types src/lib/permissions.check.ts
 node --experimental-strip-types src/lib/prefs.check.ts
 node --experimental-strip-types src/lib/trailProgress.check.ts
+node --experimental-strip-types src/lib/authSecret.check.ts
 npm run build                                      # final gate (also pushes schema)
 ```
 `*.check.ts` files are assertion scripts: exit non-zero on failure. Add a sibling `<module>.check.ts` when you add pure logic to `src/lib`.
@@ -33,7 +34,11 @@ Note: `docs/local-dev.md` lists `src/app/manuals/_lib/*.check.ts` — that folde
 | Area | Steps |
 |---|---|
 | Auth gate | Signed out → any page redirects to `/login?callbackUrl=…`; `/admin` as USER → `/dashboard?unauthorized=1` |
-| Signup | New user → pending screen; approve in admin → can log in |
+| Signup | New user → pending screen; approve in admin → can log in. Password < 8 chars or bad email → error. Signing up with `ADMIN_EMAIL` → still pending |
+| Isolation | As user A create note/highlight/showcase item; as user B confirm they are invisible and B cannot delete/overwrite them by id |
+| API gate | Signed out, `fetch("/api/notes")` → JSON 401; pending user → 403; non-admin `/api/admin/users` → 403 |
+| Permissions | User without `canEdit` → `POST /api/manuals/chapter` returns 403 |
+| Certificates | Incomplete trail → 403; after all chapters → certificate issued |
 | Reset | Forgot → code → verify → new password → log in |
 | Manuals | Each of 6 builtins opens; tabs render; tables render; export PDF/DOCX/Print |
 | Editing | With `canEdit`: edit chapter, add block/row, drag; without: controls hidden |

@@ -9,10 +9,12 @@ import {
   STATUS_ACTIVE,
   STATUS_PENDING,
   VIEWER_PERMISSIONS,
-  emailIsAdmin,
   stringifyPermissions,
 } from "@/lib/permissions";
 import { ensureSeedAdmin } from "@/lib/auth";
+import { passwordError } from "@/lib/passwordReset";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
   try {
@@ -22,20 +24,28 @@ export async function POST(req: Request) {
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
     }
-    if (typeof password !== "string" || password.length < 4) {
-      return NextResponse.json({ error: "Password must be at least 4 characters" }, { status: 400 });
+    if (typeof password !== "string") {
+      return NextResponse.json({ error: "Password is required" }, { status: 400 });
     }
-
-    const normalized = String(email).trim();
-    const existing = await prisma.user.findUnique({ where: { email: normalized } });
+    const invalid = passwordError(password);
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+    const raw = String(email).trim();
+    const normalized = raw.toLowerCase();
+    if (!EMAIL_RE.test(normalized) || normalized.length > 254) {
+      return NextResponse.json({ error: "Enter a valid email address" }, { status: 400 });
+    }
+    const existing =
+      (await prisma.user.findUnique({ where: { email: normalized } })) ??
+      (await prisma.user.findUnique({ where: { email: raw } }));
     if (existing) {
       return NextResponse.json({ error: "An account with this email already exists" }, { status: 400 });
     }
-
-    const admin = emailIsAdmin(normalized);
+    // ponytail: self-signup never grants admin — anyone could claim ADMIN_EMAIL before its owner does.
+    // ADMIN_EMAIL accounts start PENDING like everyone else and are promoted on their first approved login.
+    const admin = false;
     const user = await prisma.user.create({
       data: {
-        name: name || normalized.split("@")[0],
+        name: (typeof name === "string" && name.trim() ? name.trim() : normalized.split("@")[0]).slice(0, 80),
         email: normalized,
         passwordHash: await bcrypt.hash(password, 10),
         role: admin ? ADMIN_ROLE : "USER",
