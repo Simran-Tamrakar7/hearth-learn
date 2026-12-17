@@ -10,29 +10,32 @@ A plain-language guide for people who **use** Hearth (learners and admins). Deve
 
 ### 1.1 Request an account (Sign up)
 1. Open the site and choose **Sign up** (`/login/signup`).
-2. Enter your name, a valid email address and a password of **at least 8 characters**.
-3. Submit. Your request goes to an admin. You **cannot sign in until an admin approves it**.
-4. When the admin approves or rejects you, you get an email (if email is configured on the site).
+2. Enter your name, a valid email address, an optional **phone number**, and a password of **at least 8 characters** (typed twice). A strength bar shows how strong it is.
+   - Phone: type it as `98XXXXXXXX` (Nepal is assumed) or with a country code like `+977 98XXXXXXXX`. Each number can belong to one account only.
+3. Submit. You see **Request sent** and get a confirmation email. You **cannot sign in until the admin approves you**.
+4. When the admin approves or rejects you, you get another email.
 
 Signing up never gives admin rights. There is only one admin account.
 
 ### 1.2 Sign in
-- **Email + password** on `/login`. Email is not case-sensitive for new accounts.
+- On `/login`, type your **email or phone number** in the same box, then your password. The icon changes to show which one was recognised. Email is not case-sensitive; phone numbers can have spaces, dashes or `+977`.
+- The eye icon shows/hides the password.
 - **Sign in with Google** appears only if the site owner has set it up. A new Google account also waits for admin approval.
 - Each person signs in with their **own** account. What you can do depends on the role and permissions the admin gives you.
 - Messages you may see:
   - *Waiting for admin approval* → your account is still pending.
   - *Your signup was not approved* → an admin rejected it.
-  - *Incorrect password* / *No account found* → check the details or reset your password.
+  - *Incorrect password* / *No account found with that email or phone number* → check the details or reset your password.
 
 ### 1.3 Forgot password
 1. `/login` → **Forgot password**.
-2. Enter your email; a **6-digit code** is emailed to you (valid 15 minutes).
+2. Enter your **email or phone number**. A **6-digit code** is emailed to the address on your account (shown partly hidden, e.g. `s****n@gmail.com`; valid 15 minutes).
 3. Enter the code (5 tries), then choose a new password (8+ characters).
 4. You can request a new code once a minute, up to 5 times an hour.
+5. After the change you get a **"password was changed"** email. If it wasn't you, reset again and tell the admin.
 
 ### 1.4 Profile (avatar menu → Profile)
-Change your name and avatar, change your password (needs the current one), and see your streak, badges and stats.
+Change your name, **phone number** (add, change or clear it) and avatar, change your password (needs the current one — you get an email afterwards), and see your streak, badges and stats.
 
 ### 1.5 Sign out
 Avatar menu → **Sign out**.
@@ -150,6 +153,7 @@ Admins can manage manual categories from Settings.
 |---|---|
 | Can't sign in after signing up | Wait for admin approval |
 | No reset code email | Check spam; wait a minute and resend; ask the admin if email is set up |
+| Phone number not recognised | Sign in with your email, then add the number in Profile. A number used by another account is refused |
 | Editing buttons missing | Ask the admin for an Editor/Manager role or the matching permission |
 | "You don't have permission" on AI / Life Lab | Ask the admin for the AI permission |
 | "This room is turned off" | The admin switched that room off |

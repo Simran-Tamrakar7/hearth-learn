@@ -32,6 +32,7 @@ interface ProfileUser {
   id: string;
   name: string;
   email: string;
+  phone?: string | null;
   image?: string | null;
   role?: string;
   status?: string;
@@ -57,6 +58,7 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
+  const [phone, setPhone] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -77,6 +79,7 @@ export default function ProfilePage() {
           setUser(data.user);
           setName(data.user.name || "");
           setImage(data.user.image || "");
+          setPhone(data.user.phone || "");
         }
       })
       .finally(() => setIsLoading(false));
@@ -86,14 +89,14 @@ export default function ProfilePage() {
     const res = await fetch("/api/user/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, image }),
+      body: JSON.stringify({ name, image, phone }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       toast({ type: "error", title: "Could not save profile", description: data.error || "Try again." });
       return;
     }
-    setUser((prev) => (prev ? { ...prev, name: data.user.name, image: data.user.image } : prev));
+    setUser((prev) => (prev ? { ...prev, name: data.user.name, image: data.user.image, phone: data.user.phone } : prev));
     setEditing(false);
     toast({ type: "success", title: "Profile updated" });
   }
@@ -187,6 +190,9 @@ export default function ProfilePage() {
             <h2 className="font-serif-display text-lg font-bold">Edit Profile</h2>
             <label className="block text-xs font-semibold text-[#52635E]">Name
               <input className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E7E0D3]" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="block text-xs font-semibold text-[#52635E]">Phone number <span className="font-normal text-[#8A9B95]">(optional — lets you sign in with it)</span>
+              <input type="tel" className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E7E0D3]" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" />
             </label>
             <label className="block text-xs font-semibold text-[#52635E]">Avatar URL
               <input className="mt-1 w-full h-11 px-3 rounded-xl border border-[#E7E0D3]" value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://…" />

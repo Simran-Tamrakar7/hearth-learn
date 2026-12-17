@@ -1,119 +1,157 @@
 "use client";
 
+/* PAGE: /login/signup — request an account (name, email, optional phone, password).
+ * Every signup is PENDING until the admin approves it; a confirmation email is sent. */
+
 import React, { useState } from "react";
 import { signIn } from "next-auth/react";
-import { motion } from "framer-motion";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Flame, Mail, Lock, User as UserIcon, ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { Mail, Phone, Lock, User as UserIcon, Loader2, MailCheck, ArrowRight } from "lucide-react";
+import { isEmail, normalizePhone } from "@/lib/identity";
+import { AuthShell, Divider, Field, GoogleButton, Notice, PasswordField, inputClass, passwordStrength, useGoogleEnabled } from "../AuthShell";
+
+const BAR = ["bg-[#E7E0D3]", "bg-red-400", "bg-amber-400", "bg-lime-500", "bg-emerald-600"];
 
 export default function SignupPage() {
+  const googleEnabled = useGoogleEnabled();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
+  const [doneEmail, setDoneEmail] = useState("");
+
+  const strength = passwordStrength(password);
+  const phoneOk = !phone.trim() || Boolean(normalizePhone(phone));
+  const emailOk = !email || isEmail(email);
+  const confirmOk = !confirm || confirm === password;
+
+  function validate() {
+    if (!name.trim()) return "Enter your name.";
+    if (!isEmail(email)) return "Enter a valid email address — approval and reset codes are sent there.";
+    if (!phoneOk) return "Enter a valid phone number, e.g. 98XXXXXXXX or +97798XXXXXXXX.";
+    if (password.length < 8) return "Password must be at least 8 characters.";
+    if (password !== confirm) return "The two passwords don't match.";
+    return "";
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    const problem = validate();
+    setError(problem);
+    if (problem) return;
     setBusy(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Could not create account");
+        setError(data.error || "Could not create the account.");
         return;
       }
-      setDone(true);
+      setDoneEmail(email.trim().toLowerCase());
     } catch {
-      setError("Could not create account");
+      setError("Could not reach the server. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[#FBF8F3] flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-md space-y-6">
-        <Link href="/login" className="inline-flex items-center gap-2 text-xs font-semibold text-[#52635E]">
-          <ArrowLeft className="w-4 h-4" /> Back to sign in
-        </Link>
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#1C2A26] text-[#D97706]">
-            <Flame className="w-6 h-6" />
-          </div>
-          <h1 className="font-serif-display text-2xl font-bold text-[#1C2A26]">Create an account</h1>
-          <p className="text-xs text-[#52635E]">An admin must approve you before you can sign in.</p>
+  if (doneEmail) {
+    return (
+      <AuthShell title="Request sent" subtitle="One more step — the admin approves new accounts.">
+        <div className="space-y-5 text-center">
+          <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF3F0] text-[#2D4A43]">
+            <MailCheck className="h-7 w-7" />
+          </span>
+          <p className="text-sm text-[#52635E]">
+            We sent a confirmation to <span className="font-semibold text-[#1C2A26]">{doneEmail}</span>. You&apos;ll get
+            another email as soon as the admin approves your account — then sign in with your email
+            {phone.trim() ? " or phone number" : ""}.
+          </p>
+          <Link
+            href={`/login?email=${encodeURIComponent(doneEmail)}`}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1C2A26] text-sm font-semibold text-[#FAF7F2] hover:bg-[#2D4A43]"
+          >
+            Go to sign in <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
-        <Card hoverable={false} className="p-6 sm:p-8 shadow-lg">
-          {done ? (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-[#EBF3F0] text-sm text-[#1C2A26]">
-              <CheckCircle2 className="w-4 h-4 mt-0.5 text-[#2D4A43]" />
-              <span>Request sent. We’ll email you when an admin approves your account.</span>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      title="Create your account"
+      subtitle="Takes a minute. The admin approves every new account."
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link href="/login" className="font-semibold text-[#D97706] hover:underline">
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Field label="Full name" icon={UserIcon}>
+          <input required autoFocus autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className={inputClass} />
+        </Field>
+
+        <Field label="Email" icon={Mail} hint={emailOk ? "Approval emails and reset codes go here." : <span className="text-red-600">That doesn&apos;t look like an email address.</span>}>
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
+        </Field>
+
+        <Field
+          label="Phone number"
+          aside={<span className="font-normal text-[#8A9B95]">optional</span>}
+          icon={Phone}
+          hint={phoneOk ? "Lets you sign in with your number too. No country code = Nepal (+977)." : <span className="text-red-600">Enter 7–15 digits, e.g. 98XXXXXXXX.</span>}
+        >
+          <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" className={inputClass} />
+        </Field>
+
+        <Field label="Password" icon={Lock}>
+          <PasswordField value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" />
+        </Field>
+        {password ? (
+          <div className="-mt-2 space-y-1" aria-live="polite">
+            <div className="grid grid-cols-4 gap-1">
+              {[1, 2, 3, 4].map((i) => (
+                <span key={i} className={`h-1.5 rounded-full ${strength.score >= i ? BAR[strength.score] : BAR[0]}`} />
+              ))}
             </div>
-          ) : (
-            <form onSubmit={submit} className="space-y-4">
-              <label className="block space-y-1.5 text-xs font-semibold text-[#52635E]">
-                Your name
-                <span className="relative block">
-                  <UserIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A9B95]" />
-                  <input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full h-11 pl-10 pr-4 text-sm font-normal bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706]"
-                  />
-                </span>
-              </label>
-              <label className="block space-y-1.5 text-xs font-semibold text-[#52635E]">
-                Email
-                <span className="relative block">
-                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A9B95]" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 pl-10 pr-4 text-sm font-normal bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706]"
-                  />
-                </span>
-              </label>
-              <label className="block space-y-1.5 text-xs font-semibold text-[#52635E]">
-                Password
-                <span className="relative block">
-                  <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A9B95]" />
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 pl-10 pr-4 text-sm font-normal bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706]"
-                  />
-                </span>
-              </label>
-              {error ? (
-                <p className="flex items-center gap-2 text-xs text-red-700">
-                  <AlertCircle className="w-4 h-4" /> {error}
-                </p>
-              ) : null}
-              <Button type="submit" variant="primary" fullWidth isLoading={busy}>
-                Request access
-              </Button>
-              <Button type="button" variant="outline" fullWidth onClick={() => signIn("google", { callbackUrl: "/dashboard" })}>
-                Sign up with Google
-              </Button>
-            </form>
-          )}
-        </Card>
-      </div>
-    </div>
+            <p className="text-[11px] text-[#8A9B95]">Strength: {strength.label}</p>
+          </div>
+        ) : null}
+
+        <Field label="Confirm password" icon={Lock} hint={confirmOk ? undefined : <span className="text-red-600">Passwords don&apos;t match.</span>}>
+          <PasswordField value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
+        </Field>
+
+        {error ? <Notice tone="error">{error}</Notice> : null}
+
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1C2A26] text-sm font-semibold text-[#FAF7F2] transition hover:bg-[#2D4A43] disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {busy ? "Sending request…" : "Request access"}
+        </button>
+      </form>
+
+      {googleEnabled ? (
+        <>
+          <Divider />
+          <GoogleButton label="Sign up with Google" onClick={() => signIn("google", { callbackUrl: "/dashboard" })} />
+        </>
+      ) : null}
+    </AuthShell>
   );
 }

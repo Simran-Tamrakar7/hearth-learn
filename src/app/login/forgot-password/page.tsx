@@ -1,53 +1,71 @@
 "use client";
 
-import { Suspense, useState } from "react";
+/* PAGE: /login/forgot-password — 3 steps: email-or-phone → 6-digit email code → new password.
+ * APIs: /api/auth/forgot, /api/auth/verify-code, /api/auth/reset. */
+
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { PasswordInput } from "@/components/ui/PasswordInput";
+import { Mail, Phone, ShieldCheck, Lock, Loader2 } from "lucide-react";
+import { parseIdentifier } from "@/lib/identity";
+import { AuthShell, Field, Notice, PasswordField, inputClass } from "../AuthShell";
 
 type Step = "email" | "verify" | "password";
+const STEPS: { key: Step; label: string }[] = [
+  { key: "email", label: "Find account" },
+  { key: "verify", label: "Enter code" },
+  { key: "password", label: "New password" },
+];
+
+const primary =
+  "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1C2A26] text-sm font-semibold text-[#FAF7F2] transition hover:bg-[#2D4A43] disabled:cursor-not-allowed disabled:opacity-50";
+
+async function postJson(url: string, body: unknown) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
 
 function ForgotForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState(params.get("email") || "");
+  const [identifier, setIdentifier] = useState(params.get("email") || "");
+  const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [devCode, setDevCode] = useState("");
+
+  const kind = parseIdentifier(identifier)?.kind;
+  const stepIndex = STEPS.findIndex((s) => s.key === step);
 
   async function sendCode(e?: React.FormEvent) {
     e?.preventDefault();
-    setBusy(true);
     setError("");
-    setInfo("");
-    setDevCode("");
+    if (!parseIdentifier(identifier)) {
+      setError("Enter the email or phone number on your account.");
+      return;
+    }
+    setBusy(true);
     try {
-      const res = await fetch("/api/auth/forgot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not send code");
+      const { ok, data } = await postJson("/api/auth/forgot", { email: identifier.trim() });
+      if (!ok) {
+        setError(data.error || "Could not send the code.");
         return;
       }
-      setInfo(data.message || "If that account exists, we sent a verification code.");
+      setSentTo(typeof data.sentTo === "string" ? data.sentTo : "");
       if (typeof data.devCode === "string") {
         setDevCode(data.devCode);
         setCode(data.devCode);
-      }
+      } else setDevCode("");
       setStep("verify");
+    } catch {
+      setError("Could not reach the server. Try again.");
     } finally {
       setBusy(false);
     }
@@ -55,17 +73,12 @@ function ForgotForm() {
 
   async function verifyCode(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError("");
+    setBusy(true);
     try {
-      const res = await fetch("/api/auth/verify-code", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not verify code");
+      const { ok, data } = await postJson("/api/auth/verify-code", { email: identifier.trim(), code });
+      if (!ok) {
+        setError(data.error || "That code didn't work.");
         return;
       }
       setResetToken(data.resetToken || "");
@@ -75,24 +88,16 @@ function ForgotForm() {
     }
   }
 
-  async function setNewPassword(e: React.FormEvent) {
+  async function saveNewPassword(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError("");
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      setBusy(false);
-      return;
-    }
+    if (password.length < 8) return setError("Password must be at least 8 characters.");
+    if (password !== confirm) return setError("The two passwords don't match.");
+    setBusy(true);
     try {
-      const res = await fetch("/api/auth/reset", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: resetToken, password, confirmPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not reset password");
+      const { ok, data } = await postJson("/api/auth/reset", { token: resetToken, password, confirmPassword: confirm });
+      if (!ok) {
+        setError(data.error || "Could not save the new password.");
         return;
       }
       await signOut({ redirect: false });
@@ -103,134 +108,126 @@ function ForgotForm() {
   }
 
   return (
-    <Card hoverable={false} className="p-6 sm:p-8 shadow-lg">
+    <div className="space-y-6">
+      <ol className="grid grid-cols-3 gap-2" aria-label="Progress">
+        {STEPS.map((s, i) => (
+          <li key={s.key} className="space-y-1.5">
+            <span className={`block h-1.5 rounded-full ${i <= stepIndex ? "bg-[#D97706]" : "bg-[#E7E0D3]"}`} />
+            <span className={`block text-[11px] font-semibold ${i === stepIndex ? "text-[#1C2A26]" : "text-[#8A9B95]"}`}>
+              {i + 1}. {s.label}
+            </span>
+          </li>
+        ))}
+      </ol>
+
       {step === "email" ? (
-        <form onSubmit={sendCode} className="space-y-4">
-          <p className="text-xs text-[#52635E]">
-            Enter the Gmail (or email) on your account. We’ll send a 6-digit verification code — not a
-            reset link.
+        <form onSubmit={sendCode} className="space-y-4" noValidate>
+          <p className="text-sm text-[#52635E]">
+            Enter the email or phone number on your account. We&apos;ll email a 6-digit code to the address on file.
           </p>
-          <div className="relative">
-            <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A9B95]" />
+          <Field label="Email or phone number" icon={kind === "phone" ? Phone : Mail}>
             <input
               type="text"
+              autoFocus
               required
               autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@gmail.com"
-              className="w-full h-11 pl-10 pr-4 text-sm bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706]"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="you@example.com or 98XXXXXXXX"
+              className={inputClass}
             />
-          </div>
-          {error ? <p className="text-xs text-red-700">{error}</p> : null}
-          <Button type="submit" variant="primary" fullWidth isLoading={busy}>
-            Send verification code
-          </Button>
+          </Field>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <button type="submit" disabled={busy || !identifier.trim()} className={primary}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Send code
+          </button>
         </form>
       ) : null}
 
       {step === "verify" ? (
         <form onSubmit={verifyCode} className="space-y-4">
-          <p className="text-xs text-[#52635E]">
-            Enter the 6-digit code we sent to <span className="font-semibold text-[#1C2A26]">{email}</span>.
-            It expires in about 15 minutes.
-          </p>
-          <div className="relative">
-            <ShieldCheck className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A9B95]" />
+          <Notice tone="info">
+            If an account matches, we emailed a code{sentTo ? <> to <b>{sentTo}</b></> : null}. It expires in 15 minutes —
+            check spam too.
+          </Notice>
+          <Field label="6-digit code" icon={ShieldCheck}>
             <input
               type="text"
               inputMode="numeric"
               pattern="\d{6}"
               maxLength={6}
               required
+              autoFocus
               autoComplete="one-time-code"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="123456"
-              className="w-full h-11 pl-10 pr-4 text-sm tracking-[0.3em] font-semibold bg-[#FAF7F2] border border-[#E7E0D3] rounded-xl focus:outline-none focus:border-[#D97706]"
+              placeholder="••••••"
+              className={`${inputClass} text-center text-lg font-semibold tracking-[0.5em]`}
             />
-          </div>
-          {info ? <p className="text-xs text-[#1C2A26]">{info}</p> : null}
+          </Field>
           {devCode ? (
             <p className="text-xs text-[#52635E]">
-              Dev code (no Resend key): <span className="font-mono font-semibold text-[#D97706]">{devCode}</span>
+              Dev mode (no RESEND_API_KEY): code <span className="font-mono font-semibold text-[#D97706]">{devCode}</span>
             </p>
           ) : null}
-          {error ? <p className="text-xs text-red-700">{error}</p> : null}
-          <Button type="submit" variant="primary" fullWidth isLoading={busy} disabled={code.length !== 6}>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <button type="submit" disabled={busy || code.length !== 6} className={primary}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Verify code
-          </Button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void sendCode()}
-            className="w-full text-[11px] font-semibold text-[#D97706] hover:underline disabled:opacity-50"
-          >
-            Resend code
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setStep("email");
-              setCode("");
-              setError("");
-              setInfo("");
-              setDevCode("");
-            }}
-            className="w-full text-[11px] font-semibold text-[#52635E] hover:underline"
-          >
-            Use a different email
-          </button>
+          <div className="flex justify-between text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setStep("email");
+                setCode("");
+                setError("");
+              }}
+              className="text-[#52635E] hover:underline"
+            >
+              ← Use a different account
+            </button>
+            <button type="button" disabled={busy} onClick={() => void sendCode()} className="text-[#D97706] hover:underline disabled:opacity-50">
+              Resend code
+            </button>
+          </div>
         </form>
       ) : null}
 
       {step === "password" ? (
-        <form onSubmit={setNewPassword} className="space-y-4">
-          <p className="text-xs text-[#52635E]">Choose a new password for your account.</p>
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#52635E]">New password</label>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              required
-              minLength={8}
-              placeholder="New password"
-              autoComplete="new-password"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#52635E]">Confirm new password</label>
-            <PasswordInput
-              value={confirmPassword}
-              onChange={setConfirmPassword}
-              required
-              minLength={8}
-              placeholder="Confirm new password"
-              autoComplete="new-password"
-            />
-          </div>
-          {error ? <p className="text-xs text-red-700">{error}</p> : null}
-          <Button type="submit" variant="primary" fullWidth isLoading={busy} disabled={!resetToken}>
+        <form onSubmit={saveNewPassword} className="space-y-4">
+          <Field label="New password" icon={Lock}>
+            <PasswordField value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" />
+          </Field>
+          <Field label="Confirm new password" icon={Lock}>
+            <PasswordField value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
+          </Field>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          <button type="submit" disabled={busy || !resetToken} className={primary}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Save new password
-          </Button>
+          </button>
         </form>
       ) : null}
-    </Card>
+    </div>
   );
 }
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="min-h-screen bg-[#FBF8F3] flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-md space-y-6">
-        <Link href="/login" className="inline-flex items-center gap-2 text-xs font-semibold text-[#52635E]">
-          <ArrowLeft className="w-4 h-4" /> Back to sign in
+    <AuthShell
+      title="Reset your password"
+      subtitle="We'll email you a code to prove it's you."
+      footer={
+        <Link href="/login" className="font-semibold text-[#D97706] hover:underline">
+          ← Back to sign in
         </Link>
-        <h1 className="font-serif-display text-2xl font-bold text-[#1C2A26]">Forgot password</h1>
-        <Suspense fallback={<Card className="p-8 text-xs text-[#8A9B95]">Loading…</Card>}>
-          <ForgotForm />
-        </Suspense>
-      </div>
-    </div>
+      }
+    >
+      <Suspense fallback={<p className="text-center text-sm text-[#8A9B95]">Loading…</p>}>
+        <ForgotForm />
+      </Suspense>
+    </AuthShell>
   );
 }

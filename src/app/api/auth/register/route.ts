@@ -13,13 +13,15 @@ import {
 } from "@/lib/permissions";
 import { ensureSeedAdmin } from "@/lib/auth";
 import { passwordError } from "@/lib/passwordReset";
+import { normalizePhone } from "@/lib/identity";
+import { notifyAdminNewSignup, sendQuietly, sendSignupReceived } from "@/lib/mail";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
   try {
     await ensureSeedAdmin();
-    const { name, email, password } = await req.json();
+    const { name, email, password, phone } = await req.json();
 
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
@@ -40,6 +42,16 @@ export async function POST(req: Request) {
     if (existing) {
       return NextResponse.json({ error: "An account with this email already exists" }, { status: 400 });
     }
+    let phoneValue: string | null = null;
+    if (typeof phone === "string" && phone.trim()) {
+      phoneValue = normalizePhone(phone);
+      if (!phoneValue) {
+        return NextResponse.json({ error: "Enter a valid phone number (7–15 digits, e.g. 98XXXXXXXX or +97798XXXXXXXX)" }, { status: 400 });
+      }
+      if (await prisma.user.findUnique({ where: { phone: phoneValue } })) {
+        return NextResponse.json({ error: "An account with this phone number already exists" }, { status: 400 });
+      }
+    }
     // ponytail: self-signup never grants admin. The only admin is the protected `admin` account;
     // every signup waits for that admin to approve it and assign a role.
     const admin = false;
@@ -47,6 +59,7 @@ export async function POST(req: Request) {
       data: {
         name: (typeof name === "string" && name.trim() ? name.trim() : normalized.split("@")[0]).slice(0, 80),
         email: normalized,
+        phone: phoneValue,
         passwordHash: await bcrypt.hash(password, 10),
         role: admin ? ADMIN_ROLE : "USER",
         status: admin ? STATUS_ACTIVE : STATUS_PENDING,
@@ -66,6 +79,8 @@ export async function POST(req: Request) {
       },
     });
 
+    sendQuietly(sendSignupReceived(user.email, user.name));
+    sendQuietly(notifyAdminNewSignup(user));
     return NextResponse.json(
       {
         message: admin ? "Admin account created." : "Signup received. An admin will approve your account.",

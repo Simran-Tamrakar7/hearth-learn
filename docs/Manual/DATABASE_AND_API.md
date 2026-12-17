@@ -8,7 +8,7 @@ Prisma 5, SQLite, `prisma/schema.prisma`. No migrations folder — schema is app
 
 | Model | Key fields | Notes |
 |---|---|---|
-| `User` | id(uuid), email (unique), name, passwordHash?, image, theme, `featureToggles` JSON, `pulseCheck` JSON, `role` (`USER`/`EDITOR`/`MANAGER`; `ADMIN` only for `admin`), `status` (`ACTIVE`/`PENDING`/`REJECTED`), `mustChangePassword`, `permissions` JSON, `prefs` JSON, lastActiveAt | Parse with `parsePermissions`, `parsePrefs` |
+| `User` | id(uuid), email (unique), phone? (unique, canonical `+<country><number>`), name, passwordHash?, image, theme, `featureToggles` JSON, `pulseCheck` JSON, `role` (`USER`/`EDITOR`/`MANAGER`; `ADMIN` only for `admin`), `status` (`ACTIVE`/`PENDING`/`REJECTED`), `mustChangePassword`, `permissions` JSON, `prefs` JSON, lastActiveAt | Parse with `parsePermissions`, `parsePrefs` |
 | `Trail` | slug (unique), title, category, description, difficulty, estimatedHours, icon, coverImage | Prisma trails (8 seeded) — not manuals |
 | `Chapter` | trailId, title, order, content, estimatedMinutes | `@@unique([trailId, order])` |
 | `Progress` | userId, chapterId, completedAt | `@@unique([userId, chapterId])` |
@@ -96,7 +96,7 @@ Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`r
 | Service | File | Env |
 |---|---|---|
 | OpenAI (`gpt-4o-mini`) | `src/lib/openai.ts` | `OPENAI_API_KEY` |
-| Resend email | `src/lib/mail.ts` | `RESEND_API_KEY`, `EMAIL_FROM`, `NEXTAUTH_URL` for links |
+| Resend email | `src/lib/mail.ts` | `RESEND_API_KEY`, `EMAIL_FROM`, `NEXTAUTH_URL` for links, optional `ADMIN_NOTIFY_EMAIL` |
 | Google OAuth | `src/lib/auth.ts` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
 ## localStorage keys (client state)

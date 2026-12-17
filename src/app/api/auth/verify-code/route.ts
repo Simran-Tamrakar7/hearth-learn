@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { purgeExpiredResetTokens } from "@/lib/mail";
+import { findUserByIdentifier } from "@/lib/identityDb";
 import {
   MAX_VERIFY_ATTEMPTS,
   SESSION_TTL_MS,
@@ -27,11 +28,7 @@ export async function POST(req: Request) {
 
   await purgeExpiredResetTokens();
 
-  const user =
-    (await prisma.user.findUnique({ where: { email } })) ||
-    (email !== email.toLowerCase()
-      ? await prisma.user.findUnique({ where: { email: email.toLowerCase() } })
-      : null);
+  const user = await findUserByIdentifier(email);
 
   const row = await prisma.passwordResetToken.findFirst({
     where: {

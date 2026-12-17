@@ -15,7 +15,7 @@ import {
   stringifyPermissions,
   type PermissionKey,
 } from "@/lib/permissions";
-import { notifyUserStatus } from "@/lib/mail";
+import { notifyAccessChanged, notifyUserStatus, sendQuietly } from "@/lib/mail";
 
 function serialize(user: {
   id: string;
@@ -48,6 +48,7 @@ export async function GET() {
     select: {
       id: true,
       email: true,
+      phone: true,
       name: true,
       image: true,
       role: true,
@@ -150,8 +151,13 @@ async function patchOne(id: string, body: PatchBody, actorId?: string) {
   }
   if (Object.keys(data).length === 0) return { user: serialize(target) };
   const updated = await prisma.user.update({ where: { id }, data });
-  if (data.status === STATUS_ACTIVE || data.status === STATUS_REJECTED) {
-    notifyUserStatus(updated.email, data.status).catch(() => {});
+  const statusChanged = data.status && data.status !== target.status;
+  if (statusChanged && (data.status === STATUS_ACTIVE || data.status === STATUS_REJECTED)) {
+    sendQuietly(notifyUserStatus(updated.email, data.status));
+  }
+  const accessChanged = (data.role && data.role !== target.role) || (data.permissions && data.permissions !== target.permissions);
+  if (accessChanged && updated.status === STATUS_ACTIVE && !statusChanged) {
+    sendQuietly(notifyAccessChanged(updated.email, updated.role, parsePermissions(updated.permissions, updated.role)));
   }
   return { user: serialize(updated) };
 }

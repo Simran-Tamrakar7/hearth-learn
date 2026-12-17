@@ -313,14 +313,14 @@ const paths: Obj = {
       tag: "Auth",
       operationId: "signInCredentials",
       auth: "public",
-      summary: "Sign in with email + password",
+      summary: "Sign in with email, phone number or the admin username + password",
       description:
         "Form-encoded. Fails (error query on redirect) when the account is PENDING (`Your account is waiting for admin approval`), REJECTED, missing, or the password is wrong. Sets the `next-auth.session-token` cookie on success.",
       requestBody: {
         required: true,
         content: {
           "application/x-www-form-urlencoded": {
-            schema: obj({ email: str("Email (or the reserved admin username)"), password: str(), csrfToken: str(), callbackUrl: str(), json: str(undefined, { example: "true" }) }, ["email", "password", "csrfToken"]),
+            schema: obj({ email: str("Email, phone number (98XXXXXXXX / +977…, normalized server-side) or the reserved admin username"), password: str(), csrfToken: str(), callbackUrl: str(), json: str(undefined, { example: "true" }) }, ["email", "password", "csrfToken"]),
           },
         },
       },
@@ -333,8 +333,8 @@ const paths: Obj = {
       operationId: "register",
       auth: "public",
       summary: "Sign up (account starts PENDING)",
-      description: "Every signup is created with status PENDING and no permissions; an admin must approve it in /admin before the user can sign in. Email is lower-cased.",
-      requestBody: body(obj({ name: str("Optional, max 80 chars"), email: str(undefined, { format: "email" }), password: str(undefined, { minLength: 8 }) }, ["email", "password"])),
+      description: "Every signup is created with status PENDING and no permissions; an admin must approve it in /admin before the user can sign in. Email is lower-cased. Optional phone is normalized to `+<country><number>` (default country PHONE_DEFAULT_COUNTRY_CODE, 977) and must be unique. Sends a 'signup received' email to the user and, if ADMIN_NOTIFY_EMAIL is set, a heads-up to that inbox.",
+      requestBody: body(obj({ name: str("Optional, max 80 chars"), email: str(undefined, { format: "email" }), phone: str("Optional; 7–15 digits, local or international"), password: str(undefined, { minLength: 8 }) }, ["email", "password"])),
       responses: {
         "201": json(
           obj({
@@ -344,7 +344,7 @@ const paths: Obj = {
           }),
           "Created"
         ),
-        "400": err("Missing email/password, password < 8 chars, invalid email, or email already exists"),
+        "400": err("Missing email/password, password < 8 chars, invalid email or phone, or email/phone already used"),
         "500": err("Internal server error"),
       },
     }),
@@ -355,10 +355,10 @@ const paths: Obj = {
       operationId: "forgotPassword",
       auth: "public",
       summary: "Email a 6-digit reset code",
-      description: "Always returns the same generic message (no account enumeration). Outside production, when email sending is not configured, the response includes `devCode`.",
-      requestBody: body(obj({ email: str() }, ["email"])),
+      description: "`email` may be an email or a phone number; the code always goes to the account's email. Same generic message whether or not the account exists; when it does, `sentTo` is the masked address. Outside production, when email sending is not configured, the response includes `devCode`.",
+      requestBody: body(obj({ email: str("Email or phone number") }, ["email"])),
       responses: {
-        "200": json(obj({ ok: bool(), message: str(), devCode: str("Dev only, when mail is not configured") })),
+        "200": json(obj({ ok: bool(), message: str(), sentTo: str("Masked email, e.g. s****n@gmail.com (only when the account exists)"), devCode: str("Dev only, when mail is not configured") })),
         "400": err("Body is not JSON"),
         "429": err("Resend rate limit hit"),
         "503": err("Email could not be sent (production)"),
@@ -371,7 +371,7 @@ const paths: Obj = {
       operationId: "verifyResetCode",
       auth: "public",
       summary: "Exchange the emailed code for a reset token",
-      requestBody: body(obj({ email: str(), code: str("6 digits", { pattern: "^\\d{6}$" }) }, ["email", "code"])),
+      requestBody: body(obj({ email: str("Same email or phone used for /forgot"), code: str("6 digits", { pattern: "^\\d{6}$" }) }, ["email", "code"])),
       responses: {
         "200": json(obj({ ok: bool(), resetToken: str() })),
         "400": err("Bad JSON, malformed code, invalid/expired code, incorrect code, or too many attempts"),
@@ -417,6 +417,7 @@ const paths: Obj = {
               id: str(),
               name: str(),
               email: str(),
+              phone: { type: ["string", "null"] },
               image: { type: ["string", "null"] },
               role: str(),
               status: ref("Status"),
@@ -436,10 +437,11 @@ const paths: Obj = {
       tag: "User",
       operationId: "updateProfile",
       auth: "session",
-      summary: "Update own name / avatar URL",
-      requestBody: body(obj({ name: str("Trimmed, max 80; ignored if empty"), image: str("URL, max 500") })),
+      summary: "Update own name / phone / avatar URL",
+      requestBody: body(obj({ name: str("Trimmed, max 80; ignored if empty"), phone: str("Empty string removes it; must be unique"), image: str("URL, max 500") })),
       responses: {
-        "200": json(obj({ user: obj({ id: str(), name: str(), email: str(), image: { type: ["string", "null"] } }) })),
+        "200": json(obj({ user: obj({ id: str(), name: str(), email: str(), phone: { type: ["string", "null"] }, image: { type: ["string", "null"] } }) })),
+        "400": err("Invalid or already-used phone number"),
         "500": err("Failed to update profile"),
       },
     }),

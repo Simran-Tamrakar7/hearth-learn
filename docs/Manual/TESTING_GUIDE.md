@@ -19,6 +19,7 @@ node --experimental-strip-types src/lib/permissions.check.ts
 node --experimental-strip-types src/lib/prefs.check.ts
 node --experimental-strip-types src/lib/trailProgress.check.ts
 node --experimental-strip-types src/lib/authSecret.check.ts
+node --experimental-strip-types src/lib/identity.check.ts
 node --experimental-strip-types src/app/manuals/features/levels.check.ts
 node --experimental-strip-types src/app/manuals/features/addManual.check.ts
 npm run build                                      # final gate (also pushes schema)
@@ -26,7 +27,7 @@ npm run build                                      # final gate (also pushes sch
 `*.check.ts` files are assertion scripts: exit non-zero on failure. Add a sibling `<module>.check.ts` when you add pure logic to `src/lib`.
 
 ## End-to-end API smoke test
-With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (≈40 checks). See "Smoke test" below.
+With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (≈50 checks, incl. phone sign-in and forgot-by-phone). See "Smoke test" below.
 
 ## Test accounts
 - The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`npx tsx prisma/seed.ts`, destructive) also adds a demo learner `demo@hearth.study` (password in `prisma/seed.ts`).
@@ -37,7 +38,7 @@ With the dev server running on a throwaway DB, a curl script exercises signup, a
 | Area | Steps |
 |---|---|
 | Auth gate | Signed out → any page redirects to `/login?callbackUrl=…`; `/admin` as USER → `/dashboard?unauthorized=1` |
-| Signup | New user → pending screen; approve in admin → can log in. Password < 8 chars or bad email → error. Signing up as `admin` → refused |
+| Signup | New user → pending screen; approve in admin → can log in. Password < 8 chars or bad email → error. Signing up as `admin` → refused. Sign up with a phone → sign in with `98…` and `+977-98…`; duplicate phone refused; forgot-password by phone shows a masked email |
 | Isolation | As user A create note/highlight/showcase item; as user B confirm they are invisible and B cannot delete/overwrite them by id |
 | API gate | Signed out, `fetch("/api/notes")` → JSON 401; pending user → 403; non-admin `/api/admin/users` → 403 |
 | Permissions | User without `canEdit` → `POST /api/manuals/chapter` returns 403 |

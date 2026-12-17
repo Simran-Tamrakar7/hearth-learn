@@ -11,6 +11,7 @@ model User {
   id             String     @id @default(uuid())
   email          String     @unique
   name           String?
+  phone          String?    @unique // canonical "+<country><number>", see src/lib/identity.ts
   passwordHash   String?
   image          String?
   theme          String     @default("daylight")
