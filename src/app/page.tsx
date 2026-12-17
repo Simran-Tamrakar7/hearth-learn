@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /  — marketing home. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /  — marketing home. Map: ./page_details-code_routes.md */
 
 import React, { useRef } from "react";
 import Link from "next/link";

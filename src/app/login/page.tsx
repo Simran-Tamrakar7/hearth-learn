@@ -6,10 +6,11 @@ import React, { useState, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Mail, Phone, Lock, User as UserIcon, ArrowRight, Loader2 } from "lucide-react";
+import { Mail, Phone, User as UserIcon, ArrowRight, Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { parseIdentifier } from "@/lib/identity";
-import { AuthShell, Divider, Field, GoogleButton, Notice, PasswordField, inputClass, useGoogleEnabled } from "./AuthShell";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AuthShell, Divider, Field, GoogleButton, Notice, inputClass, useGoogleEnabled } from "./AuthShell";
 
 function loginError(raw?: string | null) {
   const msg = raw || "Wrong email/phone or password.";
@@ -94,14 +95,13 @@ function LoginForm() {
 
         <Field
           label="Password"
-          icon={Lock}
-          aside={
+                    aside={
             <Link href={forgotHref} className="font-semibold text-[#D97706] hover:underline">
               Forgot password?
             </Link>
           }
         >
-          <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
+          <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" required inputClassName={inputClass} />
         </Field>
 
         {notice && !error ? <Notice tone="success">{notice}</Notice> : null}

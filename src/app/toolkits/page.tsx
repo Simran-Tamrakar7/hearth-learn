@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /toolkits  — this file is the screen. Snippets: ./_content/<id>/meta.ts. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /toolkits  — this file is the screen. Snippets: ./_content/<id>/meta.ts. Map: ./page_details-code_routes.md */
 
 import React, { useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";

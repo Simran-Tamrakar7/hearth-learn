@@ -20,6 +20,7 @@ U="smoke$RANDOM@example.com"; P="longpassword1"
 PH=$(printf "98%08d" $(( (RANDOM*32768+RANDOM) % 100000000 )))  # local Nepali-style number
 
 check "signed-out API is JSON 401" 401 "$(code "$B/api/notes")"
+check "signed-out manual content is 401" 401 "$(code "$B/api/manuals/content")"
 check "signed-out page redirects" 307 "$(code "$B/dashboard")"
 check "signup short password" 400 "$(code -X POST -H "$J" -d "{\"email\":\"$U\",\"password\":\"abc\"}" "$B/api/auth/register")"
 check "signup bad email" 400 "$(code -X POST -H "$J" -d "{\"email\":\"nope\",\"password\":\"$P\"}" "$B/api/auth/register")"
@@ -56,6 +57,8 @@ check "user redirected from /admin" 307 "$(code -b "$D/user" "$B/admin")"
 check "user redirected from /api-docs" 307 "$(code -b "$D/user" "$B/api-docs")"
 check "USER cannot write chapter files" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{}' "$B/api/manuals/chapter")"
 check "USER cannot use AI coach" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{"input":"x"}' "$B/api/ai/coach")"
+check "USER can read manual content" 200 "$(code -b "$D/user" "$B/api/manuals/content")"
+check "USER (no permissions) cannot save manual content" 403 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_manual_categories","value":"[]"}' "$B/api/manuals/content")"
 check "USER quiz falls back offline" 200 "$(code -b "$D/user" -X POST -H "$J" -d '{"title":"t","content":"line one"}' "$B/api/ai/quiz")"
 grep -q '"fallback":true' "$D/body" && check "quiz fallback flag" yes yes || check "quiz fallback flag" yes no
 
@@ -67,6 +70,16 @@ check "other user cannot overwrite highlight" 404 "$(code -b "$D/admin" -X POST 
 check "certificate for unknown trail" 404 "$(code -b "$D/user" -X POST -H "$J" -d '{"trailId":"nope"}' "$B/api/certificates/generate")"
 
 check "make user EDITOR" 200 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"role\":\"EDITOR\"}" "$B/api/admin/users")"
+MK=hearth_user_manuals_v1
+check "EDITOR saves manual content" 200 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"[{\\\"slug\\\":\\\"user-smoke\\\"}]\"}" "$B/api/manuals/content")"
+check "manual content read back" 200 "$(code -b "$D/user" "$B/api/manuals/content")"
+grep -q 'user-smoke' "$D/body" && check "saved manual is returned" yes yes || check "saved manual is returned" yes no
+code -b "$D/admin" "$B/api/manuals/content" >/dev/null; grep -q 'user-smoke' "$D/body" && check "other user cannot see manual content" no yes || check "other user cannot see manual content" no no
+check "unknown manual key refused" 400 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_theme","value":"{}"}' "$B/api/manuals/content")"
+check "non-JSON manual value refused" 400 "$(code -b "$D/user" -X PUT -H "$J" -d "{\"key\":\"$MK\",\"value\":\"not json\"}" "$B/api/manuals/content")"
+check "chapter edits saved" 200 "$(code -b "$D/user" -X PUT -H "$J" -d '{"key":"hearth_manual_custom_data_manual-cypress","value":"{\"title\":\"Mine\"}"}' "$B/api/manuals/content")"
+check "chapter edits deleted" 200 "$(code -b "$D/user" -X DELETE "$B/api/manuals/content?key=hearth_manual_custom_data_manual-cypress")"
+code -b "$D/user" "$B/api/manuals/content" >/dev/null; grep -q 'manual-cypress' "$D/body" && check "deleted edits are gone" no yes || check "deleted edits are gone" no no
 check "EDITOR passes chapter permission (bad body → 400)" 400 "$(code -b "$D/user" -X POST -H "$J" -d '{}' "$B/api/manuals/chapter")"
 check "EDITOR still no AI" 403 "$(code -b "$D/user" -X POST -H "$J" -d '{"input":"x"}' "$B/api/ai/coach")"
 check "grant AI permission" 200 "$(code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$UID_\",\"permissions\":{\"canUseAI\":true}}" "$B/api/admin/users")"

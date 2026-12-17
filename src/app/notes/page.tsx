@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /notes  — this file is the screen. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /notes  — this file is the screen. Map: ./page_details-code_routes.md */
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";

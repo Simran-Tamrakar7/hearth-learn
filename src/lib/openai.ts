@@ -32,4 +32,3 @@ export async function chatCompletion(system: string, user: string, temperature =
   }
 }
 
-export { requireSessionUser } from "@/lib/apiSession";

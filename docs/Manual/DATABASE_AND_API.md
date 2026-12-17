@@ -23,6 +23,7 @@ Prisma 5, SQLite, `prisma/schema.prisma`. No migrations folder — schema is app
 | `ManualHighlight` | id (client-supplied), userId, chapterId, tabType, text, color, start, reviewLater, reviewAt | `@@index([userId, chapterId])`; manual chapter ids are strings from TS files, no FK |
 | `LifeLabAttempt` | id(cuid), userId, arenaId, prompt, answer, scores JSON, xp | |
 | `SiteConfig` | id=`site`, features JSON | single row of global flags |
+| `ManualContent` | (userId, key) primary key, value (JSON string), updatedAt | Saved manual data per user; keys in `src/lib/manualContent.ts`. Written by `/api/manuals/content` |
 | `PasswordResetToken` | email, token (unique), kind (`code`/`session`), attempts, expiresAt | |
 
 ### Relationships
@@ -80,6 +81,7 @@ Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`r
 | `life-lab` | GET, POST | session; POST + canUseAI + room lifeLab | LifeLabAttempt, OpenAI | `/life-simulator` |
 | `manuals/generate` | POST | perm:canUseAI | OpenAI | manuals catalog |
 | `manuals/chapter` | POST | perm:canEdit | writes TS file to disk | chapter editor (`chapterDisk.ts`) |
+| `manuals/content` | GET, PUT, DELETE | session; PUT/DELETE need any content permission | ManualContent | manual store sync (`features/local-storage.ts`) |
 | `admin/users` | GET, PATCH (`status`, `role`, `permissions`) | admin | User | `/admin` |
 | `openapi` | GET | admin | static spec (`src/lib/openapi.ts`) | `/api-docs` |
 | `admin/features` | GET, POST | admin | SiteConfig | `/admin`, `/settings` |
@@ -100,4 +102,4 @@ Auth column: **session** = signed-in `ACTIVE` user via `requireSessionUser()`/`r
 | Google OAuth | `src/lib/auth.ts` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
 ## localStorage keys (client state)
-`hearth_user_manuals_v1`, `hearth_user_manuals_updated`, `hearth_manual_*` (progress), `hearth_manual_custom_data_<id>`, `hearth_hidden_manual_slugs`, `hearth_pins_updated`, `hearth_pinned_items_v2`, `hearth_theme`, `hearth_accent`, `hearth_fontSize`, `hearth_features`, `hearth_library_saved`, `hearth_user_zodiac`. Source: `src/app/manuals/features/local-storage.ts`, `src/lib/userCatalog.ts`, `src/context/ThemeContext.tsx`, `src/lib/readerMemory.ts`. Most keys are per-user: stored as `<key>::<userId>` through `src/lib/userScope.ts`. **Never rename keys or manual/chapter ids** — user data depends on them.
+**Synced to the account** (`ManualContent`): `hearth_user_manuals_v1`, `hearth_manual_custom_data_<id>`, `hearth_hidden_manual_slugs`, `hearth_manual_categories`. **Browser only:** `hearth_user_manuals_updated` (event), `hearth_manual_*` (progress, level filter), `hearth_pins_updated`, `hearth_pinned_items_v2`, `hearth_theme`, `hearth_accent`, `hearth_fontSize`, `hearth_features`, `hearth_library_saved`, `hearth_user_zodiac`. Source: `src/app/manuals/features/local-storage.ts`, `src/lib/userCatalog.ts`, `src/context/ThemeContext.tsx`, `src/lib/readerMemory.ts`. Most keys are per-user: stored as `<key>::<userId>` through `src/lib/userScope.ts`. **Never rename keys or manual/chapter ids** — user data depends on them.

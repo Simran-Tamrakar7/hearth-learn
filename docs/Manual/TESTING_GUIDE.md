@@ -20,6 +20,7 @@ node --experimental-strip-types src/lib/prefs.check.ts
 node --experimental-strip-types src/lib/trailProgress.check.ts
 node --experimental-strip-types src/lib/authSecret.check.ts
 node --experimental-strip-types src/lib/identity.check.ts
+node --experimental-strip-types src/lib/manualContent.check.ts
 node --experimental-strip-types src/app/manuals/features/levels.check.ts
 node --experimental-strip-types src/app/manuals/features/addManual.check.ts
 npm run build                                      # final gate (also pushes schema)
@@ -27,7 +28,7 @@ npm run build                                      # final gate (also pushes sch
 `*.check.ts` files are assertion scripts: exit non-zero on failure. Add a sibling `<module>.check.ts` when you add pure logic to `src/lib`.
 
 ## End-to-end API smoke test
-With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (≈50 checks, incl. phone sign-in and forgot-by-phone). See "Smoke test" below.
+With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (63 checks, incl. phone sign-in, forgot-by-phone and manual content save/read/delete/isolation). See "Smoke test" below.
 
 ## Test accounts
 - The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`npx tsx prisma/seed.ts`, destructive) also adds a demo learner `demo@hearth.study` (password in `prisma/seed.ts`).
@@ -68,3 +69,6 @@ export DATABASE_URL="file:./smoke.db"; npx prisma db push --skip-generate; npx n
 B=http://localhost:3123 bash scripts/smoke-auth.sh
 ```
 `scripts/smoke-auth.sh` prints PASS/FAIL per check and a total. Delete `prisma/smoke.db` afterwards (gitignored).
+
+### Manual persistence (manual browser check)
+Signed in with a content permission: create a manual (**Add**), add a tag to a builtin manual, then (1) open `/manuals` again, (2) clear the browser's localStorage and reload, (3) delete the manual with the bin button and reload. The manual and tag must survive 1–2 and the manual must stay gone after 3. `GET /api/manuals/content` shows what the account holds.

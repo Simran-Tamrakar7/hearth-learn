@@ -4,7 +4,7 @@
  * HEADING: SHARED — ThemeContext
  * Not a page. These pages all use this same file:
  *   EVERY page (via Providers). Settings UI: /settings. Navbar reads room toggles.
- * Map: ./CODE-FOR-THIS.md
+ * Map: ./page_details-code_routes.md
  * Changing this file changes all of those pages at once.
  * ========================================================================== */
 

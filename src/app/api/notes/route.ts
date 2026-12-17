@@ -1,4 +1,4 @@
-/* API: /api/notes  — used by PAGE /notes and /tags. Map: ../CODE-FOR-THIS-API.md */
+/* API: /api/notes  — used by PAGE /notes and /tags. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

@@ -1,4 +1,4 @@
-/* API: /api/trails/[slug]  — Prisma trail JSON. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/trails/[slug]  — Prisma trail JSON. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

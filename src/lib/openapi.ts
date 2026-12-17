@@ -691,6 +691,39 @@ const paths: Obj = {
     }),
   },
 
+  "/api/manuals/content": {
+    get: op({
+      tag: "Manuals",
+      operationId: "getManualContent",
+      auth: "session",
+      summary: "The signed-in user's saved manual data",
+      description: "One entry per storage key: `hearth_user_manuals_v1` (user-created manuals with chapters), `hearth_manual_custom_data_<manualId>` (edits to a manual), `hearth_hidden_manual_slugs`, `hearth_manual_categories`. Values are the JSON strings the browser keeps in localStorage. Keys: `src/lib/manualContent.ts`.",
+      responses: { "200": json(obj({ items: anyObj("Map of key → JSON string") })) },
+    }),
+    put: op({
+      tag: "Manuals",
+      operationId: "saveManualContent",
+      auth: "session",
+      forbidden: "user has none of canCreate / canEdit / canDelete / canMerge / canReorder",
+      summary: "Save one manual storage key",
+      requestBody: body(obj({ key: str("One of the keys listed on GET"), value: str("JSON string, max 2 MB") }, ["key", "value"])),
+      responses: {
+        "200": OK,
+        "400": err("Unknown key, value not a string, or value not JSON"),
+        "413": err("Value over 2 MB, or more than 300 keys for this user"),
+      },
+    }),
+    delete: op({
+      tag: "Manuals",
+      operationId: "deleteManualContent",
+      auth: "session",
+      forbidden: "user has none of the content permissions",
+      summary: "Delete one manual storage key",
+      parameters: [{ name: "key", in: "query", required: true, schema: str() }],
+      responses: { "200": OK, "400": err("Unknown key") },
+    }),
+  },
+
   /* ---------------- Highlights ---------------- */
   "/api/highlights": {
     get: op({

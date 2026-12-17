@@ -63,9 +63,20 @@ The credentials provider's `email` field takes an email, a phone number or the `
 Every email has a text and branded HTML body. Without `RESEND_API_KEY` it is logged (`[hearth-mail]`) instead. Emails are fire-and-forget (`sendQuietly`) so a mail outage never fails signup/approval. The `admin` username is not a mailbox and is skipped.
 
 ### Reading a manual
-- Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.
+- Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from the manual store (`hearth_user_manuals_v1`).
 - Reader tabs: **Full Content / Summary / Quiz & Activities**. Full Content renders `blocks[]`; if absent, `##` headings in `contentMarkdown` become blocks (`###` stay nested); pipe tables render as HTML tables; else legacy insight fields (`why`, `when`, `practical`, …).
-- Progress + custom TOC in localStorage (`hearth_manual_<…>`, `hearth_manual_custom_data_<id>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale localStorage is dropped.
+- Edits to a manual (title, tags, cover, chapters) are saved under `hearth_manual_custom_data_<manualId>`; reading progress stays browser-only (`hearth_manual_<…>`). Builtin catalogs have a `*_TOC_VERSION` constant — bump it when the catalog changes so stale edits are dropped.
+
+### How manual content is saved (one path)
+| Step | Where |
+|---|---|
+| UI calls `saveUserManual`, `writeManualEdits`, `hideManual`, `deleteUserManual`, category functions | `src/app/manuals/features/local-storage.ts`, `categorization.tsx` |
+| All of them go through `writeManualData(key, value)` → per-user localStorage + queued `PUT`/`DELETE /api/manuals/content` (600 ms debounce, flushed on tab close) | `local-storage.ts` |
+| Server validates the key (`isSyncedManualKey`), size and JSON, checks a content permission, upserts `ManualContent(userId, key)` | `src/app/api/manuals/content/route.ts`, `src/lib/manualContent.ts` |
+| On sign-in `Providers` calls `syncManualContent()`: account copy → browser (account wins), browser-only keys → account (first run / after a DB reset), then `MANUAL_SYNC_EVENT` so open pages re-read | `src/components/Providers.tsx` |
+| `/manuals/[slug]` waits for `manualContentReady()` before deciding a user manual doesn't exist | `[slug]/page.tsx` |
+
+Manual content is **per user**: an Editor's new manual or chapter edits are not shown to other users. `purgeRemovedManualCatalog()` only forgets data for manuals that no longer exist; it never touches user manuals or categories.
 - Highlights: dual-written to localStorage and `ManualHighlight` via `/api/highlights` (a user can only create/update/delete their own ids); "review later" items surface on `/notes`.
 - Quiz: `POST /api/ai/quiz` (falls back with `fallback:true` when AI unavailable).
 - Export: PDF / DOCX / Print (`features/export.tsx`).

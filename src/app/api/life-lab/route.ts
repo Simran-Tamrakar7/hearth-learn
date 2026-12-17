@@ -1,4 +1,4 @@
-/* API: /api/life-lab  — used by PAGE /life-simulator. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/life-lab  — used by PAGE /life-simulator. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

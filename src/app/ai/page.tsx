@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /ai  — this file is the screen. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /ai  — this file is the screen. Map: ./page_details-code_routes.md */
 
 import React, { useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";

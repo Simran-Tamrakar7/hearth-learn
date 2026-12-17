@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /rest  — timer. Games/cookbook/retro are sibling folders. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /rest  — timer. Games/cookbook/retro are sibling folders. Map: ./page_details-code_routes.md */
 
 import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";

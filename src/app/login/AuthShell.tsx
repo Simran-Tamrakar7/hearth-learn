@@ -6,7 +6,7 @@
 import React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Flame, BookOpen, Sparkles, ShieldCheck, AlertCircle, CheckCircle2, Info, Eye, EyeOff } from "lucide-react";
+import { Flame, BookOpen, Sparkles, ShieldCheck, AlertCircle, CheckCircle2, Info } from "lucide-react";
 
 const POINTS = [
   { icon: BookOpen, title: "Manuals by level", text: "Beginner to Pro chapters you can filter." },
@@ -171,43 +171,3 @@ export function passwordStrength(pw: string) {
   return { score: pw.length < 8 ? 0 : Math.max(1, score), label };
 }
 
-export function PasswordField({
-  value,
-  onChange,
-  autoComplete,
-  placeholder = "••••••••",
-  minLength,
-  id,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  autoComplete: string;
-  placeholder?: string;
-  minLength?: number;
-  id?: string;
-}) {
-  const [show, setShow] = React.useState(false);
-  return (
-    <>
-      <input
-        id={id}
-        type={show ? "text" : "password"}
-        autoComplete={autoComplete}
-        required
-        minLength={minLength}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className={`${inputClass} pr-12`}
-      />
-      <button
-        type="button"
-        onClick={() => setShow((v) => !v)}
-        aria-label={show ? "Hide password" : "Show password"}
-        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8A9B95] hover:bg-[#F1ECE3] hover:text-[#52635E]"
-      >
-        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </button>
-    </>
-  );
-}

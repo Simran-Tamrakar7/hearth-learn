@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /rest/cookbook  — this file is the screen. Catalog: ./_content.ts. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /rest/cookbook  — this file is the screen. Catalog: ./_content.ts. Map: ./page_details-code_routes.md */
 
 import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";

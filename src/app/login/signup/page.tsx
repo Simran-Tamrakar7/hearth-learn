@@ -6,9 +6,10 @@
 import React, { useState } from "react";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { Mail, Phone, Lock, User as UserIcon, Loader2, MailCheck, ArrowRight } from "lucide-react";
+import { Mail, Phone, User as UserIcon, Loader2, MailCheck, ArrowRight } from "lucide-react";
 import { isEmail, normalizePhone } from "@/lib/identity";
-import { AuthShell, Divider, Field, GoogleButton, Notice, PasswordField, inputClass, passwordStrength, useGoogleEnabled } from "../AuthShell";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AuthShell, Divider, Field, GoogleButton, Notice, inputClass, passwordStrength, useGoogleEnabled } from "../AuthShell";
 
 const BAR = ["bg-[#E7E0D3]", "bg-red-400", "bg-amber-400", "bg-lime-500", "bg-emerald-600"];
 
@@ -116,8 +117,8 @@ export default function SignupPage() {
           <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" className={inputClass} />
         </Field>
 
-        <Field label="Password" icon={Lock}>
-          <PasswordField value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" />
+        <Field label="Password">
+          <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" required inputClassName={inputClass} />
         </Field>
         {password ? (
           <div className="-mt-2 space-y-1" aria-live="polite">
@@ -130,8 +131,8 @@ export default function SignupPage() {
           </div>
         ) : null}
 
-        <Field label="Confirm password" icon={Lock} hint={confirmOk ? undefined : <span className="text-red-600">Passwords don&apos;t match.</span>}>
-          <PasswordField value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
+        <Field label="Confirm password" hint={confirmOk ? undefined : <span className="text-red-600">Passwords don&apos;t match.</span>}>
+          <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" required inputClassName={inputClass} />
         </Field>
 
         {error ? <Notice tone="error">{error}</Notice> : null}

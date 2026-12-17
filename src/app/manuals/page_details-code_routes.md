@@ -16,7 +16,6 @@ manuals/
 ├── [slug]/page.tsx               ← reader + edit mode
 ├── types.ts                      ← ManualItem, ManualChapter, ChapterRecord
 ├── registry.ts                   ← builtin catalog + path helpers (genres, stripLeadingNumber, …)
-├── archive/                      ← archived manual data (not code)
 ├── features/
 │   ├── reader.tsx                ← pathwise loader, TOC reader, ToolSwitcher, part helpers
 │   ├── catalog.tsx               ← ManualCard, AddManualControl, KebabMenu, RecentlyViewed
@@ -25,7 +24,7 @@ manuals/
 │   ├── highlights.tsx            ← highlight store + Highlightable UI
 │   ├── mdTables.ts               ← GFM pipe-table parse (reader + export)
 │   ├── blocks/                   ← BlockShell + registry + ColumnsEditor + per-row layout + dnd
-│   ├── local-storage.ts          ← user manuals in localStorage
+│   ├── local-storage.ts          ← manual store: per-user localStorage + account sync (/api/manuals/content)
 │   └── edit/
 │       ├── ChapterContentEditor.tsx  ← field editor + in-session undo
 │       ├── LessonContentEditor.tsx   ← markdown toolbar (Add) vs typing (Edit)

@@ -1,4 +1,4 @@
-/* API: /api/ai/cv  — used by PAGE /ai (CV Maker). Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/ai/cv  — used by PAGE /ai (CV Maker). Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { chatCompletion } from "@/lib/openai";

@@ -1,18 +1,169 @@
 /* ============================================================================
- * HEADING: SHARED — User/AI manuals storage
- * Not a page. These pages all use this same file:
- *   /manuals  /manuals/[slug]
- * localStorage. Not a page.
- * Changing this file changes all of those pages at once.
+ * HEADING: SHARED — manual storage (user manuals, edits, hidden manuals)
+ * Used by: /manuals, /manuals/[slug], /dashboard, categorization.tsx.
+ *
+ * How saving works:
+ *   1. Every read/write goes through readManualData / writeManualData.
+ *   2. Those use localStorage scoped to the signed-in user (`<key>::<userId>`),
+ *      so pages can read synchronously and two people on one browser never mix.
+ *   3. Each write is also sent to /api/manuals/content (ManualContent table),
+ *      and syncManualContent() pulls the account copy on sign-in. That is what
+ *      makes manuals survive refresh, another device or a cleared browser.
+ * Keys that are synced: src/lib/manualContent.ts
  * ========================================================================== */
 
 import { isKeptBuiltinSlug, KEPT_BUILTIN_SLUGS } from "@/app/manuals/registry";
 import type { ManualChapter, ManualItem } from "@/app/manuals/types";
-import { pinsStoreKey, progressStoreKey, readScopedRaw, removeScopedRaw, writeScopedRaw } from "../../../lib/userScope.ts";
+import { useEffect, useState } from "react";
+import { appUserId, isScopeReady, pinsStoreKey, progressStoreKey, readScopedRaw, removeScopedRaw, subscribeUserScope, writeScopedRaw } from "@/lib/userScope";
+import {
+  HIDDEN_MANUALS_KEY as HIDDEN,
+    USER_MANUALS_KEY as STORE,
+  isSyncedManualKey,
+  manualEditsKey,
+} from "@/lib/manualContent";
+import { slugifyManualTitle } from "./addManual";
 
-const STORE = "hearth_user_manuals_v1";
-const HIDDEN = "hearth_hidden_manual_slugs";
 const EVENT = "hearth_user_manuals_updated";
+/** Fired after the account copy has been loaded (pages re-read their saved edits). */
+export const MANUAL_SYNC_EVENT = "hearth_manual_content_synced";
+const CATEGORIES_EVENT = "hearth_manual_categories_updated";
+
+// ---------------------------------------------------------------------------
+// Storage primitives: per-user localStorage + account sync
+// ---------------------------------------------------------------------------
+
+export function readManualData(key: string): string | null {
+  return readScopedRaw(key);
+}
+
+/** Save (or with `null`, delete) a manual storage key locally and on the account. */
+export function writeManualData(key: string, value: string | null) {
+  if (value == null) removeScopedRaw(key);
+  else writeScopedRaw(key, value);
+  queueServerSave(key, value);
+}
+
+export function readManualJson<T>(key: string): T | null {
+  try {
+    const raw = readManualData(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+const pending = new Map<string, string | null>();
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+function queueServerSave(key: string, value: string | null) {
+  if (typeof window === "undefined" || !isSyncedManualKey(key) || appUserId() === "anon") return;
+  pending.set(key, value);
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => void flushManualSaves(), 600);
+}
+
+/** Send queued writes now. `keepalive` lets the last edit through when the tab closes. */
+export async function flushManualSaves(keepalive = false) {
+  clearTimeout(flushTimer);
+  const batch = [...pending.entries()];
+  pending.clear();
+  await Promise.all(
+    batch.map(([key, value]) =>
+      (value == null
+        ? fetch(`/api/manuals/content?key=${encodeURIComponent(key)}`, { method: "DELETE", keepalive })
+        : fetch("/api/manuals/content", {
+            method: "PUT",
+            keepalive,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ key, value }),
+          })
+      ).catch(() => undefined)
+    )
+  );
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => void flushManualSaves(true));
+}
+
+/** Synced keys present in this browser for the current user (scoped, or legacy unscoped). */
+function localManualKeys(): string[] {
+  const uid = appUserId();
+  const keys = new Set<string>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k) continue;
+    const [base, owner] = k.split("::");
+    if (owner !== undefined && owner !== uid) continue;
+    if (isSyncedManualKey(base)) keys.add(base);
+  }
+  return [...keys];
+}
+
+let syncedFor: string | null = null;
+let syncInFlight: Promise<void> | null = null;
+
+/** True once this user's manual data can be trusted (account copy loaded, or signed out). */
+export function manualContentReady() {
+  return isScopeReady() && (appUserId() === "anon" || syncedFor === appUserId());
+}
+
+/**
+ * Load the account copy into this browser (account wins), then upload anything
+ * that only exists locally — first sign-in after this change, or after the
+ * server database was reset. Called from Providers after sign-in.
+ */
+export function syncManualContent(): Promise<void> {
+  const uid = appUserId();
+  if (typeof window === "undefined" || uid === "anon" || syncedFor === uid) return Promise.resolve();
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = (async () => {
+    try {
+      const res = await fetch("/api/manuals/content", { cache: "no-store" });
+      if (res.ok) {
+        const { items } = (await res.json()) as { items: Record<string, string> };
+        for (const [key, value] of Object.entries(items || {})) {
+          if (isSyncedManualKey(key) && typeof value === "string") writeScopedRaw(key, value);
+        }
+        for (const key of localManualKeys()) {
+          if (items && key in items) continue;
+          const value = readScopedRaw(key);
+          if (value != null) queueServerSave(key, value);
+        }
+      }
+    } catch {
+      /* offline: keep working from the browser copy */
+    } finally {
+      if (appUserId() === uid) syncedFor = uid;
+      syncInFlight = null;
+      purgeRemovedManualCatalog();
+      window.dispatchEvent(new Event(EVENT));
+      window.dispatchEvent(new Event(CATEGORIES_EVENT));
+      window.dispatchEvent(new Event(MANUAL_SYNC_EVENT));
+    }
+  })();
+  return syncInFlight;
+}
+
+/** Re-render counter for pages that read saved manual edits in an effect. */
+export function useManualContentVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(MANUAL_SYNC_EVENT, bump);
+    const unsub = subscribeUserScope(bump);
+    return () => {
+      window.removeEventListener(MANUAL_SYNC_EVENT, bump);
+      unsub();
+    };
+  }, []);
+  return version;
+}
+
+// ---------------------------------------------------------------------------
+// Manual catalog data
+// ---------------------------------------------------------------------------
 
 const COVERS = [
   "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
@@ -21,14 +172,7 @@ const COVERS = [
   "https://images.unsplash.com/photo-1486312338219-ce68d2c6f44d?auto=format&fit=crop&w=800&q=80",
 ];
 
-export function slugifyTitle(title: string): string {
-  const s = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return s || "manual";
-}
+export const slugifyTitle = slugifyManualTitle;
 
 function hoursLabel(minutes: number) {
   if (minutes < 60) return `${minutes} min`;
@@ -198,14 +342,13 @@ export function notesToManual(raw: string, forcedTitle?: string): ManualItem {
 
 export function getUserManuals(): ManualItem[] {
   if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const parsed = readManualJson<ManualItem[]>(STORE);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function writeUserManuals(items: ManualItem[]) {
+  writeManualData(STORE, JSON.stringify(items));
+  window.dispatchEvent(new Event(EVENT));
 }
 
 export function getUserManual(slug: string): ManualItem | undefined {
@@ -251,16 +394,29 @@ export function emptyManual(
   };
 }
 
-const CUSTOM_PREFIX = "hearth_manual_custom_data_";
+/** Saved edits for one manual (title, tags, cover, chapters …) or null. */
+export function readManualEdits(manualId: string): Record<string, unknown> | null {
+  const parsed = readManualJson<Record<string, unknown>>(manualEditsKey(manualId));
+  return parsed && typeof parsed === "object" ? parsed : null;
+}
+
+export function writeManualEdits(manualId: string, data: Record<string, unknown> | null) {
+  writeManualData(manualEditsKey(manualId), data ? JSON.stringify(data) : null);
+}
+
+/** Every manual id that has saved edits for this user. */
+export function manualIdsWithEdits(): string[] {
+  if (typeof window === "undefined") return [];
+  const prefix = manualEditsKey("");
+  return localManualKeys().filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+}
 
 /** Overlay category/tags/title from the reader’s custom-data blob onto a catalog row. */
 export function applyManualOverlay(manual: ManualItem): ManualItem {
   if (typeof window === "undefined") return { ...manual, tags: manual.tags || [] };
   try {
-    const raw = localStorage.getItem(`${CUSTOM_PREFIX}${manual.id}`);
-    if (!raw) return { ...manual, tags: manual.tags || [] };
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return { ...manual, tags: manual.tags || [] };
+    const parsed = readManualEdits(manual.id) as Record<string, any> | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!parsed) return { ...manual, tags: manual.tags || [] };
     return {
       ...manual,
       title: typeof parsed.title === "string" && parsed.title ? parsed.title : manual.title,
@@ -287,13 +443,8 @@ export function mergeHiddenSlug(ids: string[], slug: string): string[] {
 
 export function hiddenManualSlugs(): Set<string> {
   if (typeof window === "undefined") return new Set();
-  try {
-    const raw = localStorage.getItem(HIDDEN);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
+  const parsed = readManualJson<unknown[]>(HIDDEN);
+  return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : []);
 }
 
 function unpinSlug(slug: string) {
@@ -315,22 +466,37 @@ function unpinSlug(slug: string) {
   }
 }
 
-/** Remove user manuals + orphaned local data for deleted builtin slugs. Call once on /manuals mount. */
+/** Manual id inside a storage key, e.g. "hearth_manual_level_filter_manual-cypress" → "manual-cypress". */
+function manualIdInKey(key: string): string | null {
+  return key.match(/manual-[a-z0-9-]+/)?.[0] ?? null;
+}
+
+/**
+ * Tidy-up run on /manuals and after sync: forget data that belongs to manuals
+ * which no longer exist (removed builtins). User manuals, their edits,
+ * categories and non-manual pins are never touched.
+ */
 export function purgeRemovedManualCatalog() {
-  if (typeof window === "undefined") return;
-  const keptIds = KEPT_BUILTIN_SLUGS.map((s) => `manual-${s}`);
-  localStorage.setItem(STORE, JSON.stringify([]));
-  // ponytail: kept builtins always belong on /manuals. "Delete manual" used to persist them in HIDDEN forever.
-  const hidden = [...hiddenManualSlugs()].filter((s) => !isKeptBuiltinSlug(s));
-  localStorage.setItem(HIDDEN, JSON.stringify(hidden));
+  if (typeof window === "undefined" || !manualContentReady()) return;
+  const validIds = new Set([
+    ...KEPT_BUILTIN_SLUGS.map((s) => `manual-${s}`),
+    ...getUserManuals().map((m) => m.id),
+  ]);
+  const validSlugs = new Set([...KEPT_BUILTIN_SLUGS, ...getUserManuals().map((m) => m.slug)] as string[]);
+
+  // Kept builtins always belong on /manuals ("Delete manual" used to hide them forever).
+  const hidden = [...hiddenManualSlugs()];
+  const keptHidden = hidden.filter((s) => !isKeptBuiltinSlug(s));
+  if (keptHidden.length !== hidden.length) writeManualData(HIDDEN, JSON.stringify(keptHidden));
+
   try {
-    const raw = readScopedRaw(pinsStoreKey());
-    if (raw) {
-      const pins = JSON.parse(raw);
-      if (Array.isArray(pins)) {
-        const next = pins.filter((p: { url?: string }) =>
-          KEPT_BUILTIN_SLUGS.some((s) => String(p.url || "").includes(`/manuals/${s}`))
-        );
+    const pins = JSON.parse(readScopedRaw(pinsStoreKey()) || "[]");
+    if (Array.isArray(pins)) {
+      const next = pins.filter((p: { url?: string }) => {
+        const slug = String(p.url || "").match(/\/manuals\/([^/?#]+)/)?.[1];
+        return !slug || validSlugs.has(slug);
+      });
+      if (next.length !== pins.length) {
         writeScopedRaw(pinsStoreKey(), JSON.stringify(next));
         window.dispatchEvent(new Event("hearth_pins_updated"));
       }
@@ -338,68 +504,66 @@ export function purgeRemovedManualCatalog() {
   } catch {
     /* best-effort */
   }
-  const removeKeys: string[] = [];
+
+  const uid = appUserId();
+  const stale: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (!k?.startsWith("hearth_manual_")) continue;
-    if (keptIds.some((id) => k.includes(id))) continue;
-    removeKeys.push(k);
+    const [base, owner] = k.split("::");
+    if (owner !== undefined && owner !== uid) continue;
+    const id = manualIdInKey(base);
+    if (id && !validIds.has(id)) stale.push(base);
   }
-  for (const k of removeKeys) {
-    if (k.includes("::")) removeScopedRaw(k.split("::")[0]!);
-    else localStorage.removeItem(k);
+  for (const base of stale) {
+    if (isSyncedManualKey(base)) writeManualData(base, null);
+    else {
+      removeScopedRaw(base);
+      localStorage.removeItem(base);
+    }
   }
-  window.dispatchEvent(new Event(EVENT));
 }
 
 export function hideManual(slug: string): boolean {
   if (typeof window === "undefined") return false;
   if (isKeptBuiltinSlug(slug)) return false;
-  const next = mergeHiddenSlug([...hiddenManualSlugs()], slug);
-  localStorage.setItem(HIDDEN, JSON.stringify(next));
+  writeManualData(HIDDEN, JSON.stringify(mergeHiddenSlug([...hiddenManualSlugs()], slug)));
   unpinSlug(slug);
   window.dispatchEvent(new Event(EVENT));
   return true;
 }
 
-/** User manuals are deleted. Builtin manuals are hidden from this browser’s catalog. */
+/** User manuals are deleted. Builtin manuals are hidden from this user's catalog. */
 export function removeCatalogManual(slug: string): "deleted" | "hidden" | false {
   if (getUserManual(slug)) return deleteUserManual(slug) ? "deleted" : false;
   return hideManual(slug) ? "hidden" : false;
 }
 
+/** Delete a user manual with its edits, reading progress and pins. */
 export function deleteUserManual(slug: string): boolean {
   if (typeof window === "undefined") return false;
   const found = getUserManual(slug);
   if (!found) return false;
-  const remaining = getUserManuals().filter((m) => m.slug !== found.slug);
-  localStorage.setItem(STORE, JSON.stringify(remaining));
-  try {
-    localStorage.removeItem(`hearth_manual_custom_data_${found.id}`);
-    removeScopedRaw(progressStoreKey(found.id));
-    unpinSlug(found.slug);
-  } catch {
-    /* pin cleanup is best-effort */
-  }
-  window.dispatchEvent(new Event(EVENT));
+  writeManualEdits(found.id, null);
+  removeScopedRaw(progressStoreKey(found.id));
+  unpinSlug(found.slug);
+  writeUserManuals(getUserManuals().filter((m) => m.slug !== found.slug));
   return true;
 }
 
 export function mapUserManuals(fn: (m: ManualItem) => ManualItem) {
   if (typeof window === "undefined") return;
-  const next = getUserManuals().map(fn);
-  localStorage.setItem(STORE, JSON.stringify(next));
-  window.dispatchEvent(new Event(EVENT));
+  writeUserManuals(getUserManuals().map(fn));
 }
 
+/** Create or update a user manual (matched by slug; position in the list is kept). */
 export function saveUserManual(manual: ManualItem): ManualItem {
-  const all = getUserManuals().filter((m) => m.slug !== manual.slug);
-  let slug = manual.slug;
-  if (all.some((m) => m.slug === slug)) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
-  const next = { ...manual, slug, id: `manual-${slug}`, chapterCount: manual.chapters.length };
-  all.unshift(next);
-  localStorage.setItem(STORE, JSON.stringify(all));
-  window.dispatchEvent(new Event(EVENT));
+  const all = getUserManuals();
+  const next = { ...manual, id: `manual-${manual.slug}`, chapterCount: manual.chapters.length };
+  const at = all.findIndex((m) => m.slug === manual.slug);
+  if (at >= 0) all[at] = next;
+  else all.unshift(next);
+  writeUserManuals(all);
   return next;
 }
 
@@ -409,8 +573,10 @@ export function subscribeUserManuals(onChange: (items: ManualItem[]) => void) {
   emit();
   window.addEventListener(EVENT, emit);
   window.addEventListener("storage", emit);
+  const unsubScope = subscribeUserScope(emit);
   return () => {
     window.removeEventListener(EVENT, emit);
     window.removeEventListener("storage", emit);
+    unsubScope();
   };
 }

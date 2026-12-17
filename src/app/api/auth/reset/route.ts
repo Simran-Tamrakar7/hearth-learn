@@ -1,4 +1,4 @@
-/* API: /api/auth/reset  — used by PAGE /login/forgot-password. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/auth/reset  — used by PAGE /login/forgot-password. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";

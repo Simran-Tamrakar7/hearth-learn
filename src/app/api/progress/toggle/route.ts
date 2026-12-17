@@ -1,4 +1,4 @@
-/* API: /api/progress/toggle  — Prisma trail checkboxes on /dashboard. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/progress/toggle  — Prisma trail checkboxes on /dashboard. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";

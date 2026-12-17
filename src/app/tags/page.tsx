@@ -1,6 +1,6 @@
 "use client";
 
-/* PAGE: /tags  — this file is the screen. Map: ./CODE-FOR-THIS-PAGE.md */
+/* PAGE: /tags  — this file is the screen. Map: ./page_details-code_routes.md */
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";

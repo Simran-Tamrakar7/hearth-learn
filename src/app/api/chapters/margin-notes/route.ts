@@ -1,4 +1,4 @@
-/* API: /api/chapters/margin-notes  — used by PAGE /manuals/[slug]. Map: ../../CODE-FOR-THIS-API.md */
+/* API: /api/chapters/margin-notes  — used by PAGE /manuals/[slug]. Map: src/app/api/page_details-code_routes.md */
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
