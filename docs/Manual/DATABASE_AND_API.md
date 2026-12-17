@@ -63,7 +63,7 @@ Auth column: **demo** = `resolveActorUserId()` (session or demo-user fallback), 
 | `trails` | GET | demo | Trail, Progress | pickers, home |
 | `trails/[slug]` | GET | demo | Trail, Progress | trail JSON |
 | `progress/toggle` | POST | demo | Progress, Streak, Badge | dashboard |
-| `certificates/generate` | POST | demo | TrailCertificate | `/certificates/[id]` |
+| `certificates/generate` | POST (`{trailId}`) | demo | TrailCertificate | `/certificates/[id]` |
 | `notes` | GET, POST, DELETE | demo | Note, Badge | `/notes`, `/tags` |
 | `chapters/feedback` | POST | demo | ChapterFeedback | reader |
 | `chapters/margin-notes` | GET, POST | demo | ChapterMarginNote | reader |
@@ -96,4 +96,4 @@ Auth column: **demo** = `resolveActorUserId()` (session or demo-user fallback), 
 | Google OAuth | `src/lib/auth.ts` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 
 ## localStorage keys (client state)
-`hearth_user_manuals_v1`, `hearth_user_manuals_updated`, `hearth_manual_*` (progress), `hearth_manual_custom_data_<id>`, `hearth_hidden_manual_slugs`, `hearth_pins_updated`, `hearth_pinned_items_v2`, `hearth_theme`, `hearth_accent`, `hearth_fontSize`, `hearth_features`, `hearth_library_saved`, `hearth_user_zodiac`. Source: `src/app/manuals/features/local-storage.ts`, `src/lib/userCatalog.ts`, `src/context/ThemeContext.tsx`, `src/lib/readerMemory.ts`. **Never rename keys or manual/chapter ids** — user data depends on them.
+`hearth_user_manuals_v1`, `hearth_user_manuals_updated`, `hearth_manual_*` (progress), `hearth_manual_custom_data_<id>`, `hearth_hidden_manual_slugs`, `hearth_pins_updated`, `hearth_pinned_items_v2`, `hearth_theme`, `hearth_accent`, `hearth_fontSize`, `hearth_features`, `hearth_library_saved`, `hearth_user_zodiac`. Source: `src/app/manuals/features/local-storage.ts`, `src/lib/userCatalog.ts`, `src/context/ThemeContext.tsx`, `src/lib/readerMemory.ts`. Most keys are per-user: stored as `<key>::<userId>` through `src/lib/userScope.ts`. **Never rename keys or manual/chapter ids** — user data depends on them.

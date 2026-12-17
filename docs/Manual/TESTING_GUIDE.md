@@ -24,10 +24,10 @@ npm run build                                      # final gate (also pushes sch
 Note: `docs/local-dev.md` lists `src/app/manuals/_lib/*.check.ts` — that folder no longer exists.
 
 ## Test accounts
-- Seed (`npx prisma db seed` / `npx tsx prisma/seed.ts`) creates a protected **admin** account (email `admin`) and a **demo** user `demo@hearth.study`. Passwords are defined in `prisma/seed.ts` — read them there; do not paste them into docs, commits or chat.
+- Seed (`npx tsx prisma/seed.ts`) creates a protected **admin** account (email `admin`) and a **demo** user `demo@hearth.study`. Passwords are defined in `prisma/seed.ts` — read them there; do not paste them into docs, commits or chat.
 - For permission testing create a normal user via `/login/signup` (lands `PENDING`), approve it in `/admin`, then toggle individual permissions.
 - Set `ADMIN_EMAIL` to auto-promote a chosen email.
-- Without `RESEND_API_KEY` locally, forgot-password returns `devCode` in the response so the flow is testable.
+- Without `RESEND_API_KEY` locally, forgot-password returns `devCode` in the response so the flow is testable. Reset limits: 60 s resend cooldown, 5 sends/hour, 5 verify attempts, 15 min expiry.
 
 ## Manual verification checklist
 | Area | Steps |

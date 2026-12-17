@@ -10,7 +10,7 @@ All routes except `/login*` require sign-in (enforced in `src/proxy.ts`). Each f
 | `/login` | `src/app/login/page.tsx` | Credentials + Google sign-in; shows pending/rejected states | next-auth |
 | `/login/signup` | `login/signup/` | Request account (admin approval) | `POST /api/auth/register` |
 | `/login/forgot-password` | `login/forgot-password/` | Email 6-digit code → verify → new password | `auth/forgot`, `auth/verify-code`, `auth/reset` |
-| `/login/reset-password` | `login/reset-password/` | Reset step page **⚠️ Unverified** exact role vs forgot-password page | `auth/reset` |
+| `/login/reset-password` | `login/reset-password/` | Legacy link-token page: redirects to `/login/forgot-password` | — |
 | `/dashboard` | `dashboard/` | Hub: Prisma trail progress, streak, pins, daily quote, games/recipes teasers | `user/dashboard`, `progress/toggle`, `quote/daily` |
 | `/manuals` | `manuals/page.tsx` | Manual catalog: search, categories, add manual, pin | `manuals/generate` (AI) |
 | `/manuals/[slug]` | `manuals/[slug]/page.tsx` | Reader + TOC editor + block editor + export | `highlights`, `ai/quiz`, `chapters/*`, `manuals/chapter`, `me/prefs` |
@@ -37,12 +37,12 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 
 ### Signup → approval → login
 1. `/login/signup` → `POST /api/auth/register` (email + password ≥ 4 chars; duplicate → 400).
-2. Non-admin users are created `status=PENDING` (admin emails → `ACTIVE`, `role=ADMIN`). Approval email via Resend **⚠️ Unverified** exact trigger point.
-3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED` and permissions.
+2. Non-admin users are created `status=PENDING` (admin emails → `ACTIVE`, `role=ADMIN`). No email is sent at signup.
+3. Admin approves in `/admin` → `PATCH /api/admin/users` sets `ACTIVE`/`REJECTED` and permissions, and `notifyUserStatus()` (`src/lib/mail.ts`) emails the user.
 4. Login: Credentials provider checks bcrypt hash and status. JWT carries role/status/permissions.
 
 ### Forgot password
-`POST /api/auth/forgot` (rate-limited by `canResendCode`, `src/lib/passwordReset.ts`) stores a `PasswordResetToken(kind=code)` and emails a 6-digit code. Without `RESEND_API_KEY` locally, the code is logged and returned as `devCode`. → `POST /api/auth/verify-code` (attempts counted) issues a `kind=session` token → `POST /api/auth/reset` sets the new hash.
+`POST /api/auth/forgot` (rate limits in `src/lib/passwordReset.ts`: 60 s resend cooldown, max 5 sends/hour, codes and reset sessions expire after 15 min, max 5 verify attempts, new password ≥ 8 chars) stores a `PasswordResetToken(kind=code)` and emails a 6-digit code. Without `RESEND_API_KEY` locally, the code is logged and returned as `devCode`. → `POST /api/auth/verify-code` (attempts counted) issues a `kind=session` token → `POST /api/auth/reset` sets the new hash.
 
 ### Reading a manual
 - Catalog from `MANUALS` in `src/app/manuals/registry.ts`; user-created manuals from localStorage `hearth_user_manuals_v1`.
@@ -63,7 +63,7 @@ Navigation: `src/components/layout/Navbar.tsx` — Manuals, Library, Life Lab, N
 `/dashboard` checkbox → `POST /api/progress/toggle` creates/deletes `Progress`; on a new calendar day `bumpStreakIfNewDay()` increments `Streak`; first completion awards `first_chapter` badge (`src/lib/trailProgressActions.ts`). Reading manuals does **not** affect streaks.
 
 ### Certificates
-`/certificates/[id]` → `POST /api/certificates/generate` with `trailId` (+ `userId`) creates/reads a `TrailCertificate` with unique code. **⚠️ Unverified** whether it checks all chapters complete.
+`/certificates/[id]` → `POST /api/certificates/generate` with `{ trailId }`. User comes from the session (demo fallback). Returns the existing `TrailCertificate` or creates one with code `HEARTH-CERT-2026-XXXXXX`. It does **not** check that the trail is complete.
 
 ### Life Lab
 Arenas: `interview, bughunt, founder, crisis, negotiation, refactor` (`life-simulator/_content/<arena>/meta.ts`, prompts in `arenaPrompts.ts`, UI `_ui/ArenaStudio.tsx`). `/api/life-lab`: generate scenario, evaluate answer → scores + XP stored in `LifeLabAttempt`, GET history. Returns 503 if AI not configured.
@@ -79,10 +79,10 @@ Featured repos: `showcase-wall/_content/_registry.ts`. User items: `ShowcaseItem
 
 ### Settings, prefs, feature flags
 - Theme/accent/font size: `ThemeContext` (localStorage) + account prefs `User.prefs` via `/api/me/prefs`.
-- Site-wide flags (`SiteConfig.features`): `watchDesk, library, lifeLab, notes, aiCoach, breakRoom, cookbook, onboarding, analytics, chapterStudio` — admin-only `POST /api/admin/features`.
+- Site-wide flags (`SiteConfig.features`): `watchDesk, library, lifeLab, notes, aiCoach, breakRoom, cookbook, onboarding, analytics, chapterStudio` — admin-only `POST /api/admin/features`. `watchDesk`, `onboarding`, `analytics` and `chapterStudio` have no reference outside `src/lib/prefs.ts`, so toggling them likely does nothing yet.
 
 ### Admin
-`/admin` → `GET/PATCH /api/admin/users`: list users with activity, approve/reject, change role/permissions, bulk ops. Protected seed admin (`isProtectedAdminEmail`) cannot be demoted **⚠️ Unverified** exact guard.
+`/admin` → `GET/PATCH /api/admin/users`: list users with activity, approve/reject, change role/permissions, bulk ops. The protected seed admin and any `ADMIN`-role user cannot be rejected/disabled or have permissions downgraded (`patchOne` in `admin/users/route.ts`).
 
 ## Adding / changing content catalogs
 
