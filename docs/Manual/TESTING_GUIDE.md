@@ -31,7 +31,7 @@ npm run build                                      # final gate (also pushes sch
 With the dev server running on a throwaway DB, a curl script exercises signup, approval, roles, permissions, room flags, data isolation and admin-only routes (96 checks, incl. phone sign-in, forgot-by-phone, manual preferences, and shared/private manual permissions: admin publishes, learners read-only, private isolation, ownership can't be changed by payload, stale saves 409, duplicate chapter ids 400). See "Smoke test" below.
 
 ## Test accounts
-- The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`npx tsx prisma/seed.ts`, destructive) also adds a demo learner `demo@hearth.study` (password in `prisma/seed.ts`).
+- The single **admin** account (`admin` / `admin`, or `SEED_ADMIN_PASSWORD`) is created automatically on first sign-in/sign-up attempt, even on an empty DB. The seed (`SEED_CONFIRM=yes npx tsx prisma/seed.ts`, destructive, local databases only) also adds a demo learner `demo@hearth.study` (can sign in only if `SEED_DEMO_PASSWORD` was set when seeding).
 - For permission testing create a normal user via `/login/signup` (lands `PENDING`), approve it in `/admin`, then toggle individual permissions.
 - Without `RESEND_API_KEY` locally, forgot-password returns `devCode` in the response so the flow is testable. Reset limits: 60 s resend cooldown, 5 sends/hour, 5 verify attempts, 15 min expiry.
 
@@ -71,6 +71,7 @@ B=http://localhost:3123 bash scripts/smoke-auth.sh
 `scripts/smoke-auth.sh` prints PASS/FAIL per check and a total. Then the migration check (seeds old-format rows straight into the same throwaway DB, so it needs `DATABASE_URL` set):
 ```bash
 DATABASE_URL="file:./smoke.db" bash scripts/check-manual-migration.sh   # 17 checks
+DATABASE_URL="file:./smoke.db" bash scripts/check-missing-user.sh       # 11 checks: cookie of a deleted user is signed out
 ```
 Delete `prisma/smoke.db` afterwards (gitignored).
 

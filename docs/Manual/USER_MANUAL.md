@@ -154,6 +154,7 @@ Admins can manage manual categories from Settings.
 | Problem | What to do |
 |---|---|
 | Can't sign in after signing up | Wait for admin approval |
+| "Your session is no longer valid" | Sign in again. If your account can't be found, the site's database was reset: sign up again |
 | No reset code email | Check spam; wait a minute and resend; ask the admin if email is set up |
 | Phone number not recognised | Sign in with your email, then add the number in Profile. A number used by another account is refused |
 | Editing buttons missing | Ask the admin for an Editor/Manager role or the matching permission |

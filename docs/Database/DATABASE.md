@@ -227,6 +227,7 @@ Real values live in `.env` (gitignored) locally and in **Vercel → Project → 
 | `DATABASE_URL` | no | SQLite file. Unset → `file:./dev.db` locally, `file:/tmp/hearth.db` on Vercel | `file:./dev.db` |
 | `VERCEL` | set by Vercel | Triggers the `/tmp` fallback | (automatic) |
 | `SEED_ADMIN_PASSWORD` | no | Password for a newly created `admin` account (8+ characters) | `<choose-a-strong-password>` |
+| `SEED_CONFIRM`, `SEED_DEMO_PASSWORD` | only for the local seed | `yes` allows the destructive seed; the second (8+ characters) lets the demo account sign in. Never set them in Vercel | `yes`, `<local-only-password>` |
 | `NEXTAUTH_SECRET`, `NEXTAUTH_URL` | yes in production | Sign-in sessions; not database, but every DB route needs a session | `<random-32+-chars>`, `https://<your-app>.vercel.app` |
 
 Other app variables (email, AI, Google) are listed in `docs/Manual/SETUP_AND_DEPLOYMENT.md`.
@@ -263,7 +264,7 @@ Nothing in this section has been done. Each step marked **🔐 Approval** waits 
 3. **`next.config.ts`**: remove `outputFileTracingIncludes` for `./prisma/dev.db`.
 4. **`package.json` build script**: replace `prisma db push` with `prisma migrate deploy`. `db push` on every deploy is risky against a permanent database, and preview builds would push to whatever database they point at.
 5. **Create a first migration ("baseline")** against an *empty* Neon branch: `npx prisma migrate dev --name init`. Commit the generated `prisma/migrations/` folder. From then on every schema change is a reviewed migration file. No `prisma migrate resolve --applied` "baselining" is needed: the current production schema lives in temporary SQLite and is not carried over, and Neon starts empty, so `init` simply creates every table.
-6. **Smoke and check scripts** (`scripts/smoke-auth.sh`, `scripts/check-manual-migration.sh`) assume a throwaway SQLite file. They would need a throwaway Neon branch or local Postgres. `check-manual-migration.sh` inserts rows with SQLite-style SQL through `prisma db execute`, which needs a review for Postgres (quoted `"ManualContent"`).
+6. **Smoke and check scripts** (`scripts/smoke-auth.sh`, `scripts/check-manual-migration.sh`) assume a throwaway SQLite file. They would need a throwaway Neon branch or local Postgres. Their SQL is quoted so Postgres should accept it (not run there yet). `check-missing-user.sh` deliberately refuses anything but a `*smoke*.db` file, so its guard must be extended for a test branch.
 
 ### 6.2 Things that behave differently in Postgres
 - **Case sensitivity**: Postgres compares text case-sensitively. The code already lowercases email lookups (`src/lib/identityDb.ts`), and no query uses `contains`/`mode: "insensitive"`, so nothing found needs changing. Re-test sign-in with mixed-case emails.
@@ -285,7 +286,7 @@ Nothing in this section has been done. Each step marked **🔐 Approval** waits 
 - (b) Before switching, add an admin-only export endpoint (JSON of users, manuals, notes …) and call it a few times. Only rows on the instance that answers are captured, so this is a best-effort partial copy.
 - Manuals are also cached in users' browsers (`hearth_manuals_db_v2`), but the app deliberately does **not** re-upload that cache, so it can't be used as a backup without new code.
 
-**Sessions** are next-auth JWT cookies, not database rows, so there is nothing to migrate. But see the stale-session issue in section 9: after the switch everyone should sign in again.
+**Sessions** are next-auth JWT cookies, not database rows, so there is nothing to migrate. After the switch, cookies for users who are not in Neon are treated as signed out, so everyone signs in again.
 
 ### 6.4 Verifying records and relationships
 After any import, on the Neon branch:
@@ -325,7 +326,7 @@ After any import, on the Neon branch:
 - **Destructive commands, never run against real data**:
   - `prisma db push --accept-data-loss`
   - `prisma migrate reset`
-  - `npx tsx prisma/seed.ts` (it starts by **deleting** users, notes, trails, …)
+  - `npx tsx prisma/seed.ts` (it starts by **deleting** users, notes, trails, …; it now refuses non-local databases and needs `SEED_CONFIRM=yes`)
 - **Production protection**:
   - Development and preview must never use the production URL.
   - Secrets only in Vercel or `.env`.
@@ -409,7 +410,6 @@ Your local database, Vercel preview and Vercel production are **separate databas
 - 🔴 Production database is temporary (Vercel `/tmp` SQLite). Data loss on cold start or redeploy. → Neon plan above.
 - 🟠 `npm run build` runs `prisma db push` on every deploy. That's acceptable for SQLite, but unsafe for a permanent database.
 - 🟠 No migration history (`prisma/migrations/` missing).
-- 🟠 `prisma/seed.ts` is destructive and creates a demo account with a hard-coded password. Local use only; never run it against production.
 - 🟡 Unused models: `Book`, `ReadingProgress`, `Bookmark`, `Highlight`. The trail models are legacy and only seeded locally. Removing them is a destructive schema change and needs approval.
 - 🟡 `PasswordResetToken.email` and `Manual.createdById` have no foreign key (by design; documented).
 - 🟡 JSON is stored as text (`permissions`, `prefs`, `Manual.data` …). There is no database-level validation; the API validates instead.
@@ -418,17 +418,12 @@ Your local database, Vercel preview and Vercel production are **separate databas
 
 **Neon setup requirements**: Neon project and region, pooled and direct URLs in Vercel per environment, schema/provider PR, baseline migration, build switched to `migrate deploy`, preview branch.
 
-**Unresolved compatibility issues**: test scripts need a Postgres target (6.1 step 6). `scripts/check-manual-migration.sh` inserts into unquoted `ManualContent`, which Postgres would lowercase, so the insert fails. Case-sensitivity needs re-testing; the cold-start latency budget needs checking. No Postgres tooling is installed on the dev machine (`docker`, `psql`, `pg_dump` not found), so testing needs a Neon test branch or an install.
+**Unresolved compatibility issues**: test scripts need a Postgres target (6.1 step 6). Case-sensitivity needs re-testing; the cold-start latency budget needs checking. No Postgres tooling is installed on the dev machine (`docker`, `psql`, `pg_dump` not found), so testing needs a Neon test branch or an install.
 
-**Stale sessions after a database reset or switch (found 2026-12-17)**:
-- When a JWT cookie's user id is no longer in the database, the `jwt` callback in `src/lib/auth.ts` keeps the role, status and permissions stored in the cookie.
-- So after a Vercel reset (today) or the Neon switch, an old cookie still looks signed in as ACTIVE.
-- Writes that need the user row then fail with foreign-key errors (500), e.g. creating a manual (`Manual.ownerId`) or a note.
-- Fix before switching: treat a missing user as signed out (clear `token.id` / mark it not active) and add a smoke check for it.
-
-**Seed script safety**:
-- `prisma/seed.ts` has no guard. It deletes users, notes, trails and more, and creates `demo@hearth.study` with a password written in the code.
-- It only runs when someone types `npx tsx prisma/seed.ts`; nothing calls it automatically (no `prisma.seed` key, not in `build`).
-- Planned fix: refuse to run unless the database URL is a local `file:` or `localhost` URL **and** `SEED_CONFIRM=yes` is set, and read the demo password from an env var (or drop the demo user). The admin is already created by `ensureSeedAdmin()`, so production never needs the seed.
+**Fixed 2026-12-22 (stage 1)**:
+- **Sessions whose user is gone.** When a cookie's user id is not in the database, the `jwt` callback in `src/lib/auth.ts` marks the session `MISSING` and drops its role, permissions and id. APIs answer 401 and pages go to `/login?expired=1`. Before, the cookie's old role was trusted and writes failed with foreign-key errors. Check: `scripts/check-missing-user.sh`.
+  - *Side effect until Neon:* on Vercel's temporary database, people are now signed out whenever the database resets or another server instance answers. Before, they stayed "signed in" to an account that no longer existed.
+- **Seed script.** `prisma/seed.ts` refuses to run in production, on Vercel, on a non-local database, or without `SEED_CONFIRM=yes` (`prisma/seedGuard.ts`). The demo account can only sign in when `SEED_DEMO_PASSWORD` is set; no password for it is written in the code. Production never needs the seed: `ensureSeedAdmin()` creates the admin.
+- **Migration check SQL** uses quoted table and column names, which both SQLite and Postgres accept. It has only been run on SQLite.
 
 **Future improvements**: `Json` columns for JSON fields; an index on `Manual(source)` if the table grows; `$transaction` around the multi-step migration; scheduled cleanup of expired `PasswordResetToken` rows (today only `purgeExpiredResetTokens` in `src/lib/mail.ts`, called during reset flows); a user-delete flow with clear cascade rules.
