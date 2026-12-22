@@ -39,6 +39,8 @@ function LoginForm() {
       ? "Your account is waiting for admin approval. We'll email you when it's approved."
       : params.get("rejected")
         ? "Your signup was not approved."
+        : params.get("expired")
+          ? "Your session is no longer valid. Please sign in again. If your account can't be found, sign up again."
         : params.get("error") === "OAuthCallback" || params.get("error") === "invalid_client"
           ? "Google sign-in isn't set up yet. Use your email or phone number."
           : ""
