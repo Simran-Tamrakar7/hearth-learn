@@ -4,6 +4,7 @@ Everything lives in **[`docs/Manual/`](./Manual/MASTER_PROJECT_MANUAL.md)** — 
 
 | Read this | For |
 |---|---|
+| [HANDOVER.md](./HANDOVER.md) | Anyone taking over the project — current status, setup, next steps |
 | [USER_MANUAL.md](./Manual/USER_MANUAL.md) · [USER_MANUAL.html](./Manual/USER_MANUAL.html) | People using the site (learners and the admin) |
 | [MASTER_PROJECT_MANUAL.md](./Manual/MASTER_PROJECT_MANUAL.md) | Developers / AI assistants — start here |
 | [AI_INSTRUCTIONS.md](./Manual/AI_INSTRUCTIONS.md) | Rules for AI coding tools |

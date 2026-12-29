@@ -1,7 +1,7 @@
 # Setup and Deployment
 
 ## Prerequisites
-Node.js 20+ (`@types/node ^20`; `--experimental-strip-types` checks need Node ≥ 22.6) and npm. Git Bash/WSL recommended on Windows because `npm run build` uses POSIX `export`.
+Node.js 20+ (`@types/node ^20`; `--experimental-strip-types` checks need Node ≥ 22.6) and npm. On Windows, use Git Bash for the `.sh` checks. `npm run build` uses POSIX `export` and needs WSL there; `npx next build` works everywhere.
 
 ## Local setup
 ```bash
@@ -31,7 +31,7 @@ npm run dev             # http://localhost:3000
 
 Minimal local `.env`:
 ```
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="file:<full path to hearth-learn>/prisma/dev.db"   # absolute, forward slashes
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET="<any long random string>"
 ```
@@ -55,6 +55,7 @@ NEXTAUTH_SECRET="<any long random string>"
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
+| `The table main.User does not exist` / sign-up returns 500 on a new computer | `DATABASE_URL` is a relative path. Prisma CLI reads it from `prisma/`, the app from the project folder, so they use two different files. Use an absolute path, then run `npx prisma db push` again |
 | `SQLITE_CANTOPEN` | Relative `file:` URL resolved against wrong cwd — `databaseUrl.ts` absolutises it; check `DATABASE_URL` |
 | `Error 401: invalid_client` (Google) | Client id missing/mismatched for this origin |
 | Forgot-password never arrives | `RESEND_API_KEY` / `EMAIL_FROM` domain not configured |
@@ -63,5 +64,5 @@ NEXTAUTH_SECRET="<any long random string>"
 | Nobody can sign in on production | `NEXTAUTH_SECRET` missing in Vercel env |
 | `admin` can't sign in | Username `admin`, password `admin` (or `SEED_ADMIN_PASSWORD`). If the password was changed in a persistent DB, use that one |
 | Stale manual TOC after catalog change | Bump the manual's `*_TOC_VERSION` |
-| `npm run build` fails on Windows cmd | Use Git Bash/WSL (POSIX `export`) |
+| `npm run build` fails on Windows (`'export' is not recognized`) | Run `npx prisma generate`, `npx prisma db push`, `npx next build` instead, or use WSL. Git Bash alone does not help: npm runs scripts with `cmd.exe` |
 | TS build error `contentMarkdown` missing | Chapter records require `contentMarkdown` on the topic-block path |
