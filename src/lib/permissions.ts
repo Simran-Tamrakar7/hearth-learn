@@ -2,6 +2,8 @@ export const ADMIN_ROLE = "ADMIN";
 export const STATUS_PENDING = "PENDING";
 export const STATUS_ACTIVE = "ACTIVE";
 export const STATUS_REJECTED = "REJECTED";
+/** Session-only (never stored on User): the cookie's user no longer exists in the database. */
+export const STATUS_MISSING = "MISSING";
 export const SEED_ADMIN_EMAIL = "admin";
 
 export const PERMISSION_KEYS = [

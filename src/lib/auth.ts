@@ -9,6 +9,7 @@ import {
   SEED_ADMIN_EMAIL,
   STATUS_ACTIVE,
   STATUS_PENDING,
+  STATUS_MISSING,
   STATUS_REJECTED,
   VIEWER_PERMISSIONS,
   effectivePermissions,
@@ -208,17 +209,20 @@ export const authOptions: NextAuthOptions = {
           if (dbUser.status !== STATUS_ACTIVE) {
             token.status = dbUser.status;
           }
-        } else if (user) {
-          token.role = user.role || "USER";
-          token.status = user.status || STATUS_ACTIVE;
-          token.permissions = user.permissions || VIEWER_PERMISSIONS;
+        } else {
+          // The user row is gone (database reset or switched). Never trust the role and
+          // permissions stored in the cookie: treat this session as signed out.
+          token.role = "USER";
+          token.status = STATUS_MISSING;
+          token.permissions = VIEWER_PERMISSIONS;
         }
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        session.user.id = String(token.id || "");
+        // No id for a missing user, so nothing is read or written on its behalf.
+        session.user.id = token.status === STATUS_MISSING ? "" : String(token.id || "");
         session.user.role = String(token.role || "USER");
         session.user.status = String(token.status || STATUS_ACTIVE);
         session.user.permissions = token.permissions || VIEWER_PERMISSIONS;

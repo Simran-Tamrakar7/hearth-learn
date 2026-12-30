@@ -11,7 +11,7 @@ npm install
 # create .env (see below)
 npx prisma db push      # create SQLite tables
 npx prisma generate
-npx tsx prisma/seed.ts  # optional, DESTRUCTIVE: wipes DB, loads admin + demo users + 8 trails (no prisma.seed key, so `prisma db seed` won't work)
+SEED_CONFIRM=yes npx tsx prisma/seed.ts  # optional, local only, DESTRUCTIVE: wipes DB, loads admin + demo users + 8 trails (no prisma.seed key, so `prisma db seed` won't work)
 npm run dev             # http://localhost:3000
 ```
 
@@ -21,6 +21,7 @@ npm run dev             # http://localhost:3000
 | `DATABASE_URL` | no | Default `file:./dev.db`; on Vercel `file:/tmp/hearth.db` |
 | `NEXTAUTH_SECRET` | **yes in prod** | JWT signing. If unset in production, sign-in is disabled (fail closed). Locally a dev-only value is used |
 | `SEED_ADMIN_PASSWORD` | no | Overrides the `admin` account's initial password (8+ chars). Default is `admin` (owner decision). On Vercel the DB resets on cold start, so the account is recreated with this value each time |
+| `SEED_CONFIRM` / `SEED_DEMO_PASSWORD` | no, local only | `yes` lets the destructive seed run; the password (8+ chars) lets the demo account sign in. Never set in Vercel |
 | `NEXTAUTH_URL` | yes in prod | Base URL; also used in email links |
 | `OPENAI_API_KEY` | for AI | Coach, CV, quiz, Life Lab, manual generation |
 | `RESEND_API_KEY` | prod | All account emails (signup received, approved/rejected, access updated, reset code, password changed). Without it emails are only logged; locally reset codes are also returned as `devCode`. In production the reset page then fails with 503 |

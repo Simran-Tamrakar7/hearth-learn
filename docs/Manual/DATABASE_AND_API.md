@@ -43,7 +43,7 @@ User 1─* ManualHighlight ; User 1─* LifeLabAttempt
 All child relations `onDelete: Cascade` unless noted.
 
 ### Seed (`prisma/seed.ts`)
-**Destructive:** deletes all users, trails, progress, notes, etc., then creates the protected admin account (email `admin`), demo user `demo@hearth.study`, and 8 trails (`nextjs-server-components`, `playwright-e2e-automation`, `system-design-fundamentals`, `figma-design-tokens`, `python-async-mastery`, `ai-llm-application-architecture`, `docker-container-security`, `rest-graphql-schema-design`). Passwords are in the seed file — do not copy them into docs or chat.
+**Destructive:** deletes all users, trails, progress, notes, etc., then creates the protected admin account (email `admin`), demo user `demo@hearth.study`, and 8 trails (`nextjs-server-components`, `playwright-e2e-automation`, `system-design-fundamentals`, `figma-design-tokens`, `python-async-mastery`, `ai-llm-application-architecture`, `docker-container-security`, `rest-graphql-schema-design`). Refuses production, non-local databases and runs without `SEED_CONFIRM=yes` (`prisma/seedGuard.ts`). The admin password follows `SEED_ADMIN_PASSWORD`; the demo account can sign in only with `SEED_DEMO_PASSWORD` set.
 
 ### Changing the schema
 1. Edit `schema.prisma` (strings for JSON; defaults for new columns so `db push` works on existing DBs).

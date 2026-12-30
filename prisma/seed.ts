@@ -1,9 +1,18 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { seedAdminPassword } from "../src/lib/authSecret.ts";
+import { seedDemoPassword, seedRefusal } from "./seedGuard.ts";
 
 const prisma = new PrismaClient();
 
 async function main() {
+  // Checked before the first query (PrismaClient above has loaded .env by now).
+  const refusal = seedRefusal(process.env);
+  if (refusal) {
+    console.error(`Seed refused: ${refusal}`);
+    process.exitCode = 1;
+    return;
+  }
   console.log("Seeding Hearth database with expanded Pathwise manuals...");
 
   // Delete existing data to ensure clean state
@@ -45,11 +54,12 @@ async function main() {
       status: "ACTIVE",
       mustChangePassword: false,
       permissions: adminPerms,
-      passwordHash: await bcrypt.hash("admin", 10),
+      passwordHash: await bcrypt.hash(seedAdminPassword(), 10),
     },
   });
 
-  // Create demo viewer
+  // Demo viewer: can only sign in when SEED_DEMO_PASSWORD (8+ characters) is set.
+  const demoPassword = seedDemoPassword(process.env);
   const user = await prisma.user.create({
     data: {
       email: "demo@hearth.study",
@@ -58,7 +68,7 @@ async function main() {
       status: "ACTIVE",
       mustChangePassword: false,
       permissions: viewerPerms,
-      passwordHash: await bcrypt.hash("demopassword", 10),
+      passwordHash: demoPassword ? await bcrypt.hash(demoPassword, 10) : null,
       streak: {
         create: {
           currentCount: 5,

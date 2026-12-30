@@ -13,7 +13,7 @@ check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else fail=$
 code() { curl -s -o "$D/body" -w '%{http_code}' "$@"; }
 login() { curl -s -c "$1" -b "$1" "$B/api/auth/csrf" > "$D/csrf"; local t; t=$(sed -E 's/.*"csrfToken":"([^"]+)".*/\1/' "$D/csrf");
   curl -s -c "$1" -b "$1" -X POST -H "Content-Type: application/x-www-form-urlencoded" --data-urlencode "csrfToken=$t" --data-urlencode "identifier=$2" --data-urlencode "email=$2" --data-urlencode "password=$3" "$B/api/auth/callback/credentials" -o /dev/null; }
-sql() { printf '%s' "$1" | npx prisma db execute --stdin --schema prisma/schema.prisma >/dev/null 2>&1; }
+sql() { printf '%s' "$1" | PRISMA_HIDE_UPDATE_MESSAGE=1 npx prisma db execute --stdin --schema prisma/schema.prisma >/dev/null || { echo "FAIL could not write test rows"; exit 1; }; }
 
 login "$D/admin" admin "${SEED_ADMIN_PASSWORD:-admin}"
 U="mig$RANDOM@example.com"; U2="migb$RANDOM@example.com"
@@ -26,9 +26,9 @@ for i in "$ID" "$ID2"; do code -b "$D/admin" -X PATCH -H "$J" -d "{\"id\":\"$i\"
 S="old-notes-$RANDOM"
 MAN="[{\"id\":\"manual-$S\",\"slug\":\"$S\",\"title\":\"Old Notes\",\"category\":\"Foundations\",\"chapters\":[{\"id\":\"c1\",\"title\":\"Ch one\",\"contentMarkdown\":\"KEEP-THIS-TEXT\"},{\"id\":\"c2\",\"title\":\"Ch two\"}]}]"
 ESC=$(printf '%s' "$MAN" | sed "s/'/''/g")
-sql "INSERT INTO ManualContent (userId,key,value,updatedAt) VALUES ('$ID','hearth_user_manuals_v1','$ESC',CURRENT_TIMESTAMP);"
-sql "INSERT INTO ManualContent (userId,key,value,updatedAt) VALUES ('$ID','hearth_manual_custom_data_manual-$S','{\"tags\":[\"old-tag\"]}',CURRENT_TIMESTAMP);"
-sql "INSERT INTO ManualContent (userId,key,value,updatedAt) VALUES ('$ID','hearth_manual_custom_data_manual-cypress','{\"title\":\"learner edit\"}',CURRENT_TIMESTAMP);"
+sql "INSERT INTO \"ManualContent\" (\"userId\",\"key\",\"value\",\"updatedAt\") VALUES ('$ID','hearth_user_manuals_v1','$ESC',CURRENT_TIMESTAMP);"
+sql "INSERT INTO \"ManualContent\" (\"userId\",\"key\",\"value\",\"updatedAt\") VALUES ('$ID','hearth_manual_custom_data_manual-$S','{\"tags\":[\"old-tag\"]}',CURRENT_TIMESTAMP);"
+sql "INSERT INTO \"ManualContent\" (\"userId\",\"key\",\"value\",\"updatedAt\") VALUES ('$ID','hearth_manual_custom_data_manual-cypress','{\"title\":\"learner edit\"}',CURRENT_TIMESTAMP);"
 
 check "dry run (admin)" 200 "$(code -b "$D/admin" "$B/api/admin/manuals/migrate")"
 grep -q "\"from\":\"$S\"" "$D/body" && check "dry run lists the learner manual" yes yes || check "dry run lists the learner manual" yes no

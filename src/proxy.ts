@@ -46,7 +46,8 @@ export async function proxy(request: NextRequest) {
       pathname === "/login/signup" ||
       pathname.startsWith("/login/forgot-password") ||
       pathname.startsWith("/login/reset-password");
-    if (token && isSignInSurface && !request.nextUrl.searchParams.get("pending")) {
+    // Only an ACTIVE session skips the sign-in pages; others would bounce between /login and /dashboard.
+    if (token?.status === "ACTIVE" && isSignInSurface && !request.nextUrl.searchParams.get("pending")) {
       if (pathname === "/login" && request.nextUrl.searchParams.get("reset")) {
         return NextResponse.next();
       }
@@ -65,11 +66,13 @@ export async function proxy(request: NextRequest) {
   }
 
   if (token.status !== "ACTIVE") {
+    const missing = token.status === "MISSING"; // user row no longer exists — see the jwt callback in lib/auth.ts
+    if (isApi && missing) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     if (isApi) return NextResponse.json({ error: "Account is not active." }, { status: 403 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
-    url.searchParams.set(token.status === "REJECTED" ? "rejected" : "pending", "1");
+    url.searchParams.set(missing ? "expired" : token.status === "REJECTED" ? "rejected" : "pending", "1");
     return NextResponse.redirect(url);
   }
 
