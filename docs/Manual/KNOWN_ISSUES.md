@@ -6,6 +6,7 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🔴 **Production DB is ephemeral**: SQLite copied to `/tmp` on Vercel — users, notes, approvals are per-instance and lost on cold start/redeploy.
 
 ## Functional
+- 🟠 A relative `DATABASE_URL` such as `file:./dev.db` (also the default) points to two files: Prisma CLI uses `prisma/dev.db`, but `src/lib/databaseUrl.ts` resolves it to `dev.db` in the project folder. On a fresh clone every database call then fails with "table does not exist". Found 2026-12-29 by following the setup steps. Workaround: use an absolute path. Code fix not done.
 - 🟡 Site flags `watchDesk`, `onboarding`, `analytics`, `chapterStudio` are defined but not consumed anywhere.
 - 🟡 `src/app/admin/page.tsx` has 2 pre-existing `react-hooks/set-state-in-effect` lint errors (fetch-in-effect pattern).
 - 🟠 Prisma trail slugs don't match manual slugs; `/trails/[slug]` redirects to `/manuals/[slug]` → trail links from dashboard can 404.
@@ -24,7 +25,7 @@ Severity: 🔴 security/data · 🟠 functional · 🟡 docs/cleanup. Found by c
 - 🟡 There is no image upload. Manual covers and avatars are image URLs (Unsplash defaults). An upload feature would need persistent file storage (e.g. Vercel Blob), which Vercel's filesystem is not.
 - 🟠 Library has no in-app reader; Prisma `Book/ReadingProgress/Bookmark/Highlight` models are unused.
 - 🟠 `src/app/manuals/[slug]/page.tsx` is ~2,600 lines — high regression risk; change surgically.
-- 🟡 `npm run build` uses POSIX `export` — fails in Windows cmd/PowerShell.
+- 🟡 `npm run build` uses POSIX `export` — fails on Windows, including from Git Bash (npm uses `cmd.exe`). Use `npx next build`.
 - 🟡 `scripts/check-chapter-independence.ts` fails on `hearth-manual part-0/chapter-1.ts` (hm-1-1: incomplete advantages/limitations) — pre-existing.
 - 🟡 `scripts/check-registry.ts` fails on Node 24 (`ERR_IMPORT_ATTRIBUTE_MISSING`: JSON import needs `with { type: "json" }`) — pre-existing.
 - 🟡 `src/app/manuals/[slug]/page.tsx` has 13 pre-existing lint errors (setState in effects, `any`, `Date.now` in render).
